@@ -53,19 +53,28 @@
 ## [Unreleased]
 
 ### ✨ Added
-- None
+- History: date ranges (today, 7 days, 30 days, custom), activity type filter, daily totals, pull-to-refresh, and undo after deleting
+- Every activity can be edited from History with the same sheet that is used to add it
+- Feeding and sleep reminder switches on the Account page
+- Security rules for Firestore and Storage (`firestore.rules`, `storage.rules`) with tests in `test_rules/`
+- Unit tests for activity storage and summaries, and an end-to-end test in `integration_test/`
+- `--dart-define=USE_FIREBASE_EMULATOR=true` runs the app against the local Firebase emulators
 
 ### 🔁 Changed
-- None
+- History, Account, baby profile, caregiver and password pages redesigned
+- Date and time picker follows the app language
+- Error messages are translated in all 11 languages
 
 ### 🐛 Fixed
-- None
-- 
+- Records entered offline, or refused by the server, are kept on the phone and sent again later
+- Adding a baby with a photo no longer fails when the photo cannot be uploaded
+- Caregiver invitations: joining, listing and removing a caregiver
+- Milk totals no longer add up ml and oz without converting them
+- A running breastfeeding timer survives closing the app and no longer shows up as a pumping timer
+- Editing a record no longer changes a running feeding, pumping or sleep timer
+
 ### ❌ Removed
-- None
-- 
-### 🛑 BREAKING CHANGES
-- None
+- `flutter_datetime_picker_plus` and unused widgets
 
 ---
 
