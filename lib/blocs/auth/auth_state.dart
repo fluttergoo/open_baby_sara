@@ -5,6 +5,9 @@ sealed class AuthState {}
 
 class AuthInitial extends AuthState {}
 
+/// Somebody is signed in, but their profile could not be loaded.
+class AuthProfileUnavailable extends AuthState {}
+
 class AuthLoading extends AuthState {}
 
 class AuthSuccess extends AuthState {

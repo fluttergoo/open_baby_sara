@@ -1,5 +1,7 @@
 import 'package:easy_localization/easy_localization.dart';
+import 'package:firebase_auth/firebase_auth.dart' show FirebaseAuth;
 import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_storage/firebase_storage.dart' show FirebaseStorage;
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:open_baby_sara/app/routes/app_router.dart';
@@ -34,6 +36,7 @@ import 'package:open_baby_sara/data/repositories/locator.dart';
 import 'package:open_baby_sara/data/services/notification_service.dart';
 import 'package:open_baby_sara/data/services/review_service.dart';
 import 'package:open_baby_sara/views/onboarding/welcome_page.dart';
+import 'package:open_baby_sara/widgets/app_ui.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -47,6 +50,13 @@ void main() async {
     persistenceEnabled: true,
     cacheSizeBytes: Settings.CACHE_SIZE_UNLIMITED,
   );
+
+  // flutter run --dart-define=USE_FIREBASE_EMULATOR=true
+  if (const bool.fromEnvironment('USE_FIREBASE_EMULATOR')) {
+    await FirebaseAuth.instance.useAuthEmulator('localhost', 9099);
+    FirebaseFirestore.instance.useFirestoreEmulator('localhost', 8080);
+    await FirebaseStorage.instance.useStorageEmulator('localhost', 9199);
+  }
 
   await setupLocator();
   await WidgetBridgeService.initialize();
@@ -168,14 +178,29 @@ class MyApp extends StatelessWidget {
             theme:
                 (state is ThemeInitial) ? state.themeData : AppThemes.girlTheme,
             home: BlocBuilder<AuthBloc, AuthState>(
+              // Sign-in progress and errors are shown by the page itself.
+              buildWhen:
+                  (_, state) =>
+                      state is Authenticated ||
+                      state is Unauthenticated ||
+                      state is AuthProfileUnavailable ||
+                      state is AuthSignOut ||
+                      state is UserDeleted,
               builder: (context, state) {
-                if (state is Authenticated) {
-                  return NavigationWrapper();
-                } else if (state is Unauthenticated) {
-                  return WelcomePage();
-                } else {
-                  return WelcomePage();
-                }
+                return switch (state) {
+                  Authenticated() => const NavigationWrapper(),
+                  AuthInitial() => const Scaffold(
+                    backgroundColor: Colors.white,
+                    body: Center(child: CircularProgressIndicator()),
+                  ),
+                  AuthProfileUnavailable() => Scaffold(
+                    backgroundColor: Colors.white,
+                    body: LoadErrorView(
+                      onRetry: () => context.read<AuthBloc>().add(AppStarted()),
+                    ),
+                  ),
+                  _ => WelcomePage(),
+                };
               },
             ),
           );

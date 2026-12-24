@@ -56,7 +56,7 @@ class _SignInPageState extends State<SignInPage> {
               color: Colors.green.shade600,
             );
 
-            Navigator.pushReplacementNamed(context, AppRoutes.home);
+            Navigator.popUntil(context, (route) => route.isFirst);
           } else if (state is AuthFailure) {
             showCustomFlushbar(
               context,

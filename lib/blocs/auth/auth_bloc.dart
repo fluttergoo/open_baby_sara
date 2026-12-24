@@ -1,11 +1,10 @@
 import 'package:bloc/bloc.dart';
+import 'package:easy_localization/easy_localization.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:open_baby_sara/core/constant/message_constants.dart';
 import 'package:open_baby_sara/data/repositories/locator.dart';
-import 'package:open_baby_sara/data/models/invite_model.dart';
 import 'package:open_baby_sara/data/models/user_model.dart';
-import 'package:open_baby_sara/data/repositories/caregiver_repository.dart';
 import 'package:open_baby_sara/data/repositories/user_repository.dart';
 import 'package:open_baby_sara/data/services/firebase/auth_service.dart';
 import 'package:open_baby_sara/core/utils/firebase_auth_errors.dart';
@@ -24,23 +23,28 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
   AuthBloc() : super(AuthInitial()) {
     on<RegisterUser>((event, emit) async {
       emit(AuthLoading());
-      final user = await _authService.registerWithEmailAndPassword(
-        event.email,
-        event.password,
-      );
-      if (user != null) {
-        final userModel = UserModel(
-          userID: user.uid,
-          email: event.email,
-          parentID: Uuid().v4(),
-          firstName: event.firstname,
-          caregivers: [],
-          createdAt: DateTime.now(),
+      try {
+        final user = await _authService.registerWithEmailAndPassword(
+          event.email,
+          event.password,
         );
-        await _userRepository.createUserInFireStore(userModel);
-        emit(Authenticated(userModel: userModel));
-      } else {
-        emit(AuthFailure('Registration Failed'));
+        if (user != null) {
+          final userModel = UserModel(
+            userID: user.uid,
+            email: event.email,
+            parentID: Uuid().v4(),
+            firstName: event.firstname,
+            caregivers: [],
+            createdAt: DateTime.now(),
+          );
+          await _userRepository.createUserInFireStore(userModel);
+          emit(Authenticated(userModel: userModel));
+        } else {
+          emit(AuthFailure('auth_error_generic'.tr()));
+        }
+      } catch (e) {
+        debugPrint('Registration failed: $e');
+        emit(AuthFailure('auth_error_generic'.tr()));
       }
     });
     on<SignInWithEmailAndPassword>((event, emit) async {
@@ -56,21 +60,28 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
           await Future.delayed(Duration(milliseconds: 300));
           final userModel = await _userRepository.getCurrentUser();
 
-          emit(Authenticated(userModel: userModel!));
+          emit(
+            userModel != null
+                ? Authenticated(userModel: userModel)
+                : AuthFailure('auth_error_no_user'.tr()),
+          );
         } else {
-          emit(AuthFailure('User not found'));
+          emit(AuthFailure('auth_error_no_user'.tr()));
         }
       } on FirebaseAuthException catch (e) {
         final errorMessage = getFirebaseAuthErrorMessage(e.code);
         emit(AuthFailure(errorMessage));
       } catch (e) {
-        emit(AuthFailure('Error ${e.toString()}'));
+        debugPrint('Sign-in failed: $e');
+        emit(AuthFailure('auth_error_generic'.tr()));
       }
     });
     on<SignInWithGoogle>((event, emit) async {
       emit(AuthLoading());
       try {
-        debugPrint('AuthBloc: Starting Google Sign-In... (isSignUp: ${event.isSignUp})');
+        debugPrint(
+          'AuthBloc: Starting Google Sign-In... (isSignUp: ${event.isSignUp})',
+        );
         final user = await _authService.signInWithGoogle();
         if (user == null) {
           // User cancelled Google Sign-In, return to unauthenticated state
@@ -81,30 +92,32 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
 
         debugPrint('AuthBloc: Google Sign-In successful, user ID: ${user.uid}');
         await Future.delayed(Duration(milliseconds: 300));
-        
+
         // Check if user exists in Firestore
         var userModel = await _userRepository.getCurrentUser();
-        
+
         // If this is a sign up flow and user already exists, emit UserAlreadyExists
         if (event.isSignUp && userModel != null) {
           debugPrint('AuthBloc: User already exists during sign up flow');
           emit(UserAlreadyExists());
           return;
         }
-        
+
         // If this is a sign in flow and user doesn't exist, emit error
         if (!event.isSignUp && userModel == null) {
           debugPrint('AuthBloc: User not found during sign in flow');
-          emit(AuthFailure('No account found with this email. Please sign up first.'));
+          emit(AuthFailure('auth_error_no_user'.tr()));
           return;
         }
-        
+
         // If user doesn't exist in Firestore, create new user (only for sign up flow)
         if (userModel == null) {
-          debugPrint('AuthBloc: User not found in Firestore, creating new user...');
+          debugPrint(
+            'AuthBloc: User not found in Firestore, creating new user...',
+          );
           final displayName = user.displayName ?? 'User';
           final firstName = displayName.split(' ').first;
-          
+
           userModel = UserModel(
             userID: user.uid,
             email: user.email ?? '',
@@ -118,7 +131,7 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
         } else {
           debugPrint('AuthBloc: Existing user found in Firestore');
         }
-        
+
         emit(Authenticated(userModel: userModel));
         debugPrint('AuthBloc: Authentication successful');
       } on FirebaseAuthException catch (e) {
@@ -131,9 +144,12 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
         debugPrint('AuthBloc: Stack trace: $stackTrace');
         // Provide a more user-friendly error message
         String errorMessage = 'Google Sign-In Error: ${e.toString()}';
-        if (e.toString().contains('network') || e.toString().contains('connection')) {
-          errorMessage = 'Network error. Please check your internet connection and try again.';
-        } else if (e.toString().contains('cancelled') || e.toString().contains('cancel')) {
+        if (e.toString().contains('network') ||
+            e.toString().contains('connection')) {
+          errorMessage =
+              'Network error. Please check your internet connection and try again.';
+        } else if (e.toString().contains('cancelled') ||
+            e.toString().contains('cancel')) {
           errorMessage = 'Sign-in was cancelled.';
           emit(Unauthenticated());
           return;
@@ -142,24 +158,12 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
       }
     });
     on<AppStarted>((event, emit) async {
-      final user = await _userRepository.getCurrentUser();
-      if (user != null) {
-        emit(Authenticated(userModel: user));
-      } else {
-        emit(Unauthenticated());
-      }
-    });
-    UserModel? _lastEmittedUser;
-    on<GetUserModel>((event, emit) async {
-      emit(AuthLoading());
-      final userModel = await _userRepository.getCurrentUser();
-      if (userModel != null) {
-        if (userModel.userID != _lastEmittedUser?.userID) {
-          _lastEmittedUser = userModel;
-          emit(Authenticated(userModel: userModel));
-        }
-      } else {
-        emit(AuthFailure("Error"));
+      try {
+        final user = await _userRepository.getCurrentUser();
+        emit(user != null ? Authenticated(userModel: user) : Unauthenticated());
+      } catch (e) {
+        debugPrint('Could not load profile: $e');
+        emit(AuthProfileUnavailable());
       }
     });
     on<SignOut>((event, emit) async {
@@ -167,22 +171,27 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
       emit(AuthSignOut());
     });
     on<ChangePassword>((event, emit) async {
+      final signedIn = state;
       emit(AuthLoading());
       try {
-        _userRepository.changePassword(event.password);
+        await _userRepository.changePassword(event.password);
         emit(PasswordChanged(MessageConstants.saveSuccess));
       } catch (e) {
         emit(AuthFailure(e.toString()));
       }
+      // Other pages read the user's name from this state.
+      emit(signedIn);
     });
 
     on<DeleteUser>((event, emit) async {
+      final signedIn = state;
       emit(AuthLoading());
       try {
         await _userRepository.deleteUser();
         emit(UserDeleted());
       } catch (e) {
         emit(AuthFailure(e.toString()));
+        emit(signedIn);
       }
     });
 

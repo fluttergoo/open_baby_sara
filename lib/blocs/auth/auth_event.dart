@@ -30,8 +30,6 @@ class SignInWithGoogle extends AuthEvent {
 
 class AppStarted extends AuthEvent {}
 
-class GetUserModel extends AuthEvent {}
-
 class SignOut extends AuthEvent {}
 
 class ChangePassword extends AuthEvent {

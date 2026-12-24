@@ -1,8 +1,10 @@
+import 'dart:async';
 import 'dart:io';
 import 'package:bloc/bloc.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/cupertino.dart';
+import 'package:open_baby_sara/core/utils/shared_prefs_helper.dart';
 import 'package:open_baby_sara/data/repositories/locator.dart';
 import 'package:open_baby_sara/data/repositories/baby_repository.dart';
 import 'package:gender_picker/source/enums.dart';
@@ -18,46 +20,119 @@ part 'baby_state.dart';
 class BabyBloc extends Bloc<BabyEvent, BabyState> {
   final BabyRepository _babyRepository = getIt<BabyRepository>();
 
+  /// Other states (saving, picking a gender…) replace [BabyLoaded]; remember
+  /// it so the rest of the app does not have to start over.
+  BabyLoaded? _lastLoaded;
+  String? _lastLoadedFor;
+
+  BabyModel? babyById(String babyID) =>
+      _lastLoaded?.babies.where((b) => b.babyID == babyID).firstOrNull;
+
+  @override
+  void onChange(Change<BabyState> change) {
+    super.onChange(change);
+    final next = change.nextState;
+    if (next is BabyLoaded) {
+      _lastLoaded = next;
+      _lastLoadedFor = FirebaseAuth.instance.currentUser?.uid;
+    }
+  }
+
+  /// The photo is a bonus: a failed upload must not cost the baby's profile.
+  Future<void> _storePhoto(String babyID, File file) async {
+    await _babyRepository.saveBabyImageLocally(babyID, file.path);
+    await _uploadPhoto(babyID, file);
+  }
+
+  Future<void> _uploadPhoto(String babyID, File file) async {
+    try {
+      final url = await _babyRepository.uploadBabyImageToFile(babyID, file);
+      if (url != null) {
+        await _babyRepository.updateBaby(babyID, {'imageUrl': url});
+      }
+    } catch (e) {
+      debugPrint('Photo upload failed: $e');
+    }
+  }
+
+  Future<String> _createBaby({
+    required String firstName,
+    required String gender,
+    required DateTime dateTime,
+    Map<String, String>? nighttimeHours,
+  }) async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) throw Exception('User not logged in');
+    final userDoc =
+        await FirebaseFirestore.instance
+            .collection('users')
+            .doc(user.uid)
+            .get();
+    final babyID = const Uuid().v4();
+    await _babyRepository.createBaby(
+      BabyModel(
+        firstName: firstName,
+        gender: gender,
+        userID: user.uid,
+        babyID: babyID,
+        parentID: userDoc.data()!['parentID'] as String,
+        dateTime: dateTime,
+        nighttimeHours: nighttimeHours,
+      ),
+    );
+    return babyID;
+  }
+
   BabyBloc() : super(BabyInitial()) {
     on<RegisterBaby>((event, emit) async {
       emit(BabyLoading());
-      final user = FirebaseAuth.instance.currentUser;
-      if (user == null) throw Exception("User not logged in");
-      var userMap =
-          (await FirebaseFirestore.instance
-                  .collection('users')
-                  .doc(user.uid)
-                  .get())
-              .data();
-      final String parentID = userMap!['parentID'];
-      final babyId = const Uuid().v4(); // v4 = random ID
-      final baby = BabyModel(
-        firstName: event.firstName,
-        gender: event.gender,
-        userID: user.uid,
-        parentID: parentID,
-        babyID: babyId,
-        dateTime: event.dateTime,
-      );
-
-      await _babyRepository.createBaby(baby);
-      emit(BabySuccess());
+      try {
+        await _createBaby(
+          firstName: event.firstName,
+          gender: event.gender,
+          dateTime: event.dateTime,
+        );
+        emit(BabySuccess());
+      } catch (e) {
+        emit(BabyFailure(e.toString()));
+      }
     });
 
     // Fetch babies from user account...
     on<LoadBabies>((event, emit) async {
-      emit(BabyLoading());
+      // Never show the babies of somebody who has signed out.
+      final previous =
+          _lastLoadedFor == FirebaseAuth.instance.currentUser?.uid
+              ? _lastLoaded
+              : null;
+      if (previous == null) {
+        emit(BabyLoading());
+      } else if (state is! BabyLoaded) {
+        emit(previous);
+      }
       try {
         final babies = await _babyRepository.getBabies();
+        final savedID =
+            previous?.selectedBaby?.babyID ??
+            await SharedPrefsHelper.getSelectedBabyID();
+        final selected =
+            babies.where((b) => b.babyID == savedID).firstOrNull ??
+            babies.firstOrNull;
+        final image =
+            selected == null
+                ? null
+                : await _babyRepository.getLocalBabyImage(selected.babyID);
         emit(
           BabyLoaded(
             babies: babies,
-            selectedBaby: babies.isNotEmpty ? babies.first : null,
+            selectedBaby: selected,
+            imagePath: image?.path,
           ),
         );
       } catch (e) {
         debugPrint('LoadBabies error: $e');
-        emit(BabyLoaded(babies: const [], selectedBaby: null));
+        // Keep showing what we have; only a first load needs an error screen.
+        if (previous == null) emit(BabyFailure(e.toString()));
       }
     });
     on<GetBabyInfo>((event, emit) async {
@@ -92,7 +167,10 @@ class BabyBloc extends Bloc<BabyEvent, BabyState> {
     on<UpdatedBaby>((event, emit) async {
       emit(BabyLoading());
       try {
-        await _babyRepository.updateBaby(event.babyID, event.updatedFields);
+        if (event.updatedFields.isNotEmpty) {
+          await _babyRepository.updateBaby(event.babyID, event.updatedFields);
+        }
+        if (event.photo != null) await _storePhoto(event.babyID, event.photo!);
         emit(BabyUpdated());
       } catch (e) {
         emit(BabyFailure(e.toString()));
@@ -109,50 +187,17 @@ class BabyBloc extends Bloc<BabyEvent, BabyState> {
     });
     on<AddBaby>((event, emit) async {
       emit(BabyLoading());
-      final user = FirebaseAuth.instance.currentUser;
-      if (user == null) throw Exception("User not logged in");
-
-      var userMap =
-          (await FirebaseFirestore.instance
-                  .collection('users')
-                  .doc(user!.uid)
-                  .get())
-              .data();
-      final String parentID = userMap!['parentID'].toString();
-      final babyId = const Uuid().v4(); // v4 = random ID
-      if (event.file != null) {
-        final getImageUrl = await _babyRepository.uploadBabyImageToFile(
-          babyId,
-          event.file!,
-        );
-        if (getImageUrl != null) {
-          final imgUrl = getImageUrl;
-          final baby = BabyModel(
-            firstName: event.firstName,
-            gender: event.gender,
-            userID: user.uid,
-            babyID: babyId,
-            parentID: parentID,
-            dateTime: event.dateTime,
-            nighttimeHours: event.nighttimeHours,
-            imageUrl: imgUrl,
-          );
-          await _babyRepository.createBaby(baby);
-          emit(AddedBaby());
-        }
-      } else {
-        final baby = BabyModel(
+      try {
+        final babyID = await _createBaby(
           firstName: event.firstName,
           gender: event.gender,
-          userID: user.uid,
-          babyID: babyId,
-          parentID: parentID,
           dateTime: event.dateTime,
           nighttimeHours: event.nighttimeHours,
-          imageUrl: '',
         );
-        await _babyRepository.createBaby(baby);
+        if (event.file != null) await _storePhoto(babyID, event.file!);
         emit(AddedBaby());
+      } catch (e) {
+        emit(BabyFailure(e.toString()));
       }
     });
     on<SelectBaby>((event, emit) async {
@@ -196,6 +241,7 @@ class BabyBloc extends Bloc<BabyEvent, BabyState> {
         event.imagePath,
       );
       if (newPath != null) {
+        unawaited(_uploadPhoto(event.babyID, File(newPath)));
         if (state is BabyLoaded) {
           final current = state as BabyLoaded;
           emit(BabyLoaded(

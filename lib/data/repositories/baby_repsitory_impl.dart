@@ -9,9 +9,20 @@ import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:path/path.dart' as p;
 
+/// Firestore only completes a write when the server confirms it. Offline it is
+/// stored and sent later, so do not keep the parent waiting for that.
+extension on Future<void> {
+  Future<void> orQueued() =>
+      timeout(const Duration(seconds: 10), onTimeout: () {});
+}
+
 class BabyRepositoryImpl extends BabyRepository {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
   final FirebaseAuth _auth = FirebaseAuth.instance;
+
+  Reference _imageRef(String babyID) => FirebaseStorage.instance.ref().child(
+    'users/${_auth.currentUser!.uid}/baby_image/$babyID.jpg',
+  );
 
   @override
   Future<void> createBaby(BabyModel baby) async {
@@ -61,28 +72,17 @@ class BabyRepositoryImpl extends BabyRepository {
   Future<List<BabyModel>> getBabies() async {
     final String? userID = _auth.currentUser?.uid;
     if (userID == null) return [];
-    try {
-      var userMap =
-          (await FirebaseFirestore.instance
-                  .collection('users')
-                  .doc(userID)
-                  .get())
-              .data();
-      final String? parentID = userMap?['parentID'] as String?;
-      if (parentID == null || parentID.isEmpty) return [];
-      var snapshot =
-          await _firestore
-              .collection("babies")
-              .where('parentID', isEqualTo: parentID)
-              .get();
-      return snapshot.docs.map((doc) {
-        final data = doc.data();
-        return BabyModel.fromMap(data);
-      }).toList();
-    } catch (e) {
-      print("Error fetching babies: $e");
-      return [];
-    }
+    // Errors reach the UI: "could not load" must never look like "no babies".
+    final userMap =
+        (await _firestore.collection('users').doc(userID).get()).data();
+    final String? parentID = userMap?['parentID'] as String?;
+    if (parentID == null || parentID.isEmpty) return [];
+    final snapshot =
+        await _firestore
+            .collection('babies')
+            .where('parentID', isEqualTo: parentID)
+            .get();
+    return snapshot.docs.map((doc) => BabyModel.fromMap(doc.data())).toList();
   }
 
   /// Upload image to FIRESTORE and Storage !!!
@@ -92,8 +92,8 @@ class BabyRepositoryImpl extends BabyRepository {
     final pickedFile = await picker.pickImage(source: ImageSource.gallery);
     if (pickedFile == null) return null;
     final file = File(pickedFile.path);
-    final ref = FirebaseStorage.instance.ref().child('baby_image/$babyID.jpg');
-    await ref.putFile(file);
+    final ref = _imageRef(babyID);
+    await ref.putFile(file, SettableMetadata(contentType: 'image/jpeg'));
     final downloadUrl = await ref.getDownloadURL();
     await FirebaseFirestore.instance.collection('babies').doc(babyID).update({
       'imageUrl': downloadUrl,
@@ -108,18 +108,19 @@ class BabyRepositoryImpl extends BabyRepository {
     await _firestore
         .collection('babies')
         .doc(babyID)
-        .set(updatedFields, SetOptions(merge: true));
+        .set(updatedFields, SetOptions(merge: true))
+        .orQueued();
   }
 
   @override
   Future<void> deleteBaby(String babyID) async {
-    await _firestore.collection('babies').doc(babyID).delete();
+    await _firestore.collection('babies').doc(babyID).delete().orQueued();
   }
 
   /// Upload Image to JUST Storage and get URL LINK!!!
   Future<String?> uploadBabyImageToFile(String babyID, File file) async {
-    final ref = FirebaseStorage.instance.ref().child('baby_image/$babyID.jpg');
-    await ref.putFile(file);
+    final ref = _imageRef(babyID);
+    await ref.putFile(file, SettableMetadata(contentType: 'image/jpeg'));
     final downloadUrl = await ref.getDownloadURL();
     return downloadUrl;
   }
@@ -146,7 +147,7 @@ class BabyRepositoryImpl extends BabyRepository {
 
   Future<File?> getLocalBabyImage(String babyID) async {
     final appDir = await getApplicationDocumentsDirectory();
-    final filePath = p.join(appDir.path, '$babyID.jpg');
+    final filePath = p.join(appDir.path, 'baby_images', '$babyID.jpg');
     final file = File(filePath);
 
     if (await file.exists()) {

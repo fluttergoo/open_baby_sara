@@ -86,6 +86,7 @@ class _BabySignUpPageState extends State<BabySignUpPage> {
     return BlocConsumer<BabyBloc, BabyState>(
       listener: (context, state) {
         if (state is BabySuccess) {
+          context.read<BabyBloc>().add(LoadBabies());
           showCustomFlushbar(
             context,
             context.tr('baby_profile_saved'),

@@ -40,8 +40,9 @@ class UploadBabyImage extends BabyEvent {
 class UpdatedBaby extends BabyEvent {
   final String babyID;
   final Map<String, dynamic> updatedFields;
+  final File? photo;
 
-  UpdatedBaby({required this.babyID, required this.updatedFields});
+  UpdatedBaby({required this.babyID, required this.updatedFields, this.photo});
 }
 
 class DeletedBaby extends BabyEvent {

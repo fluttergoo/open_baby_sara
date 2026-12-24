@@ -1,9 +1,10 @@
+import 'package:open_baby_sara/blocs/baby/baby_bloc.dart';
+import 'package:open_baby_sara/views/account/baby_form_page.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter/material.dart';
 import 'package:open_baby_sara/app/routes/navigation_wrapper.dart';
-import 'package:open_baby_sara/views/account/add_baby_page.dart';
 import 'package:open_baby_sara/views/account/add_caregiver.dart';
 import 'package:open_baby_sara/views/account/change_password_page.dart';
-import 'package:open_baby_sara/views/account/edit_baby_page.dart';
 import 'package:open_baby_sara/views/account/edit_caregiver_page.dart';
 import 'package:open_baby_sara/views/account/faq_page.dart';
 import 'package:open_baby_sara/views/account/language_settings_page.dart';
@@ -46,9 +47,14 @@ Route<dynamic> generateRoute(RouteSettings settings) {
       return MaterialPageRoute(builder: (_) => NavigationWrapper());
     case AppRoutes.editBaby:
       final String babyID = settings.arguments as String;
-      return MaterialPageRoute(builder: (_) => EditBabyPage(babyID: babyID));
+      return MaterialPageRoute(
+        builder:
+            (context) => BabyFormPage(
+              baby: context.read<BabyBloc>().babyById(babyID),
+            ),
+      );
     case AppRoutes.addBaby:
-      return MaterialPageRoute(builder: (_) => AddBabyPage());
+      return MaterialPageRoute(builder: (_) => const BabyFormPage());
     case AppRoutes.caregiverSignin:
       return MaterialPageRoute(builder: (_) => CaregiverSignInPage());
     case AppRoutes.signinOptions:

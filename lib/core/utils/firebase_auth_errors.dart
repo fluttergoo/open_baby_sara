@@ -1,18 +1,14 @@
-String getFirebaseAuthErrorMessage(String code) {
-  switch (code) {
-    case 'invalid-email':
-      return 'Invalid email address.';
-    case 'user-disabled':
-      return 'This user has been disabled.';
-    case 'user-not-found':
-      return 'User not found.';
-    case 'wrong-password':
-      return 'Incorrect password.';
-    case 'email-already-in-use':
-      return 'This email address is already in use.';
-    case 'weak-password':
-      return 'Password is too weak.';
-    default:
-      return 'An unknown error has occurred.';
-  }
-}
+import 'package:easy_localization/easy_localization.dart';
+
+String getFirebaseAuthErrorMessage(String code) =>
+    switch (code) {
+      'invalid-email' => 'invalid_email',
+      'user-not-found' ||
+      'wrong-password' ||
+      'invalid-credential' => 'auth_error_wrong_credentials',
+      'email-already-in-use' => 'account_already_exists_message',
+      'weak-password' => 'min_6_characters',
+      'requires-recent-login' => 'auth_error_recent_login',
+      'network-request-failed' => 'load_error_body',
+      _ => 'auth_error_generic',
+    }.tr();

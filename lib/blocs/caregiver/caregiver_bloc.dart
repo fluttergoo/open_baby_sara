@@ -22,27 +22,28 @@ class CaregiverBloc extends Bloc<CaregiverEvent, CaregiverState> {
   CaregiverBloc() : super(CaregiverInitial()) {
     on<CreateCaregiver>((event, emit) async {
       emit(CaregiverLoading());
-      final user = FirebaseAuth.instance.currentUser;
-      var userMap =
-          (await FirebaseFirestore.instance
-                  .collection('users')
-                  .doc(user!.uid)
-                  .get())
-              .data();
-      final String parentID = userMap!['parentID'];
-
-      InviteModel newCaregiver = InviteModel(
-        senderID: user!.uid,
-        receiverEmail: event.email,
-        parentID: parentID,
-        status: 'pending',
-        createdAt: DateTime.now(),
-        caregiverID: Uuid().v4(),
-        firstName: event.firstName,
-      );
       try {
+        final user = FirebaseAuth.instance.currentUser;
+        var userMap =
+            (await FirebaseFirestore.instance
+                    .collection('users')
+                    .doc(user!.uid)
+                    .get())
+                .data();
+        final String parentID = userMap!['parentID'];
+
+        InviteModel newCaregiver = InviteModel(
+          senderID: user.uid,
+          // Firebase signs people in with a lower-case address.
+          receiverEmail: event.email.trim().toLowerCase(),
+          parentID: parentID,
+          status: 'pending',
+          createdAt: DateTime.now(),
+          caregiverID: Uuid().v4(),
+          firstName: event.firstName.trim(),
+        );
         await _caregiverRepository.createCaregiver(newCaregiver);
-        _userRepository.addCaregiverInUser(newCaregiver);
+        await _userRepository.addCaregiverInUser(newCaregiver);
         emit(CaregiverAdded());
       } catch (e) {
         emit(CaregiverError(e.toString()));
@@ -83,22 +84,18 @@ class CaregiverBloc extends Bloc<CaregiverEvent, CaregiverState> {
         final firstName = displayName.split(' ').first;
 
         // Email kontrolü ve Firestore işlemlerini yap
-        await _caregiverRepository.signUpCaregiverWithGoogle(
-          firstName,
-          email,
-        );
+        await _caregiverRepository.signUpCaregiverWithGoogle(firstName, email);
         emit(CaregiverSignedUp());
       } catch (e) {
         emit(CaregiverError(e.toString()));
       }
     });
     on<GetCaregivers>((event, emit) async {
-      final caregiverList = await _caregiverRepository.getCaregiverList();
-
-      if (caregiverList!.isNotEmpty) {
-        emit(GetCaregiverList(caregiverList: caregiverList));
-      } else {
-        emit(GetCaregiverList(caregiverList: caregiverList));
+      try {
+        final caregiverList = await _caregiverRepository.getCaregiverList();
+        emit(GetCaregiverList(caregiverList: caregiverList ?? []));
+      } catch (e) {
+        emit(CaregiverError(e.toString()));
       }
     });
 

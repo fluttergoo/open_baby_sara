@@ -3,11 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:open_baby_sara/widgets/custom_show_flush_bar.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
-import 'package:open_baby_sara/app/routes/navigation_wrapper.dart';
 import 'package:open_baby_sara/blocs/auth/auth_bloc.dart';
 import 'package:open_baby_sara/blocs/caregiver/caregiver_bloc.dart';
-import 'package:open_baby_sara/data/repositories/locator.dart';
-import 'package:open_baby_sara/data/services/firebase/auth_service.dart';
 import 'package:open_baby_sara/views/auth/sign_in_page.dart';
 import 'package:open_baby_sara/widgets/build_custom_snack_bar.dart';
 import 'package:open_baby_sara/widgets/custom_text_form_field.dart';
@@ -46,12 +43,9 @@ class _CaregiverSignInPageState extends State<CaregiverSignInPage> {
         if (state is CaregiverSignedUp) {
           ScaffoldMessenger.of(
             context,
-          ).showSnackBar(buildCustomSnackBar(state.message));
+          ).showSnackBar(buildCustomSnackBar(context.tr('successfully_login')));
           context.read<AuthBloc>().add(AppStarted());
-          Navigator.of(context).pushAndRemoveUntil(
-            MaterialPageRoute(builder: (_) => NavigationWrapper()),
-            (route) => false,
-          );
+          Navigator.popUntil(context, (route) => route.isFirst);
         } else if (state is CaregiverError) {
           showCustomFlushbar(
             context,

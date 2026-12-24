@@ -1,6 +1,5 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
-import 'package:open_baby_sara/app/routes/navigation_wrapper.dart';
 import 'package:open_baby_sara/data/services/notification_service.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 
@@ -25,10 +24,7 @@ class _RequestNotificationPermissionState
   }
 
   void _navigateHome() {
-    Navigator.of(context).pushAndRemoveUntil(
-      MaterialPageRoute(builder: (_) => NavigationWrapper()),
-      (_) => false,
-    );
+    Navigator.popUntil(context, (route) => route.isFirst);
   }
 
   @override
