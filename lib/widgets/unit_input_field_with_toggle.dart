@@ -1,5 +1,7 @@
+import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
+import 'package:open_baby_sara/core/utils/measurement_helper.dart';
 
 class UnitInputFieldWithToggle extends StatefulWidget {
   final void Function(double value, String unit) onChanged;
@@ -27,22 +29,26 @@ class _UnitInputFieldWithToggleState extends State<UnitInputFieldWithToggle> {
   @override
   void initState() {
     super.initState();
-    selectedUnit = widget.initialUnit ?? 'oz';
+    final unit = widget.initialUnit?.toLowerCase();
+    selectedUnit =
+        unit == 'oz' || unit == 'ml'
+            ? unit!
+            : (prefersImperial() ? 'oz' : 'ml');
     if (widget.initialValue != null) {
-      _controller.text = widget.initialValue!.toStringAsFixed(1);
+      _controller.text = trimNumber(widget.initialValue!);
     }
   }
 
   double convert(double value, String fromUnit) {
-    if (fromUnit == 'oz') {
-      return value * 29.5735; // oz → ml
-    } else {
-      return value / 29.5735; // ml → oz
-    }
+    return convertVolume(
+      value,
+      from: fromUnit,
+      to: fromUnit == 'oz' ? 'ml' : 'oz',
+    );
   }
 
   void handleInputChange(String input) {
-    final value = double.tryParse(input);
+    final value = parseDecimal(input);
     if (value != null) {
       convertedValue = convert(value, selectedUnit);
       widget.onChanged(value, selectedUnit);
@@ -55,10 +61,10 @@ class _UnitInputFieldWithToggleState extends State<UnitInputFieldWithToggle> {
   void handleToggleChange(int index) {
     if (selectedUnit == (index == 0 ? 'oz' : 'ml')) return;
 
-    final currentValue = double.tryParse(_controller.text);
+    final currentValue = parseDecimal(_controller.text);
     if (currentValue != null) {
       final converted = convert(currentValue, selectedUnit);
-      _controller.text = converted.toStringAsFixed(1);
+      _controller.text = trimNumber(double.parse(converted.toStringAsFixed(1)));
     }
 
     setState(() {
@@ -66,20 +72,24 @@ class _UnitInputFieldWithToggleState extends State<UnitInputFieldWithToggle> {
       convertedValue =
           currentValue != null ? convert(currentValue, selectedUnit) : null;
     });
+    // Save exactly what is on the screen.
+    if (_controller.text.isNotEmpty) handleInputChange(_controller.text);
   }
 
+  double get _step => selectedUnit == 'oz' ? 0.5 : 10;
+
   void _incrementValue() {
-    final currentValue = double.tryParse(_controller.text) ?? 0.0;
-    final newValue = currentValue + 0.5;
-    _controller.text = newValue.toStringAsFixed(1);
+    final currentValue = parseDecimal(_controller.text) ?? 0.0;
+    final newValue = currentValue + _step;
+    _controller.text = trimNumber(newValue);
     handleInputChange(_controller.text);
   }
 
   void _decrementValue() {
-    final currentValue = double.tryParse(_controller.text) ?? 0.0;
+    final currentValue = parseDecimal(_controller.text) ?? 0.0;
     if (currentValue > 0) {
-      final newValue = (currentValue - 0.5).clamp(0.0, double.infinity);
-      _controller.text = newValue.toStringAsFixed(1);
+      final newValue = (currentValue - _step).clamp(0.0, double.infinity);
+      _controller.text = trimNumber(newValue);
       handleInputChange(_controller.text);
     }
   }
@@ -107,7 +117,7 @@ class _UnitInputFieldWithToggleState extends State<UnitInputFieldWithToggle> {
         Padding(
           padding: EdgeInsets.only(left: 4.w, bottom: 6.h),
           child: Text(
-            'Amount',
+            context.tr('amount'),
             style: TextStyle(
               color: Colors.grey[800],
               fontSize: 14.sp,
@@ -141,7 +151,7 @@ class _UnitInputFieldWithToggleState extends State<UnitInputFieldWithToggle> {
                     fontSize: 16.sp,
                   ),
                   decoration: InputDecoration(
-                    hintText: 'Enter amount',
+                    hintText: context.tr('amount'),
                     hintStyle: TextStyle(
                       color: Colors.grey.shade400,
                       fontSize: 16.sp,

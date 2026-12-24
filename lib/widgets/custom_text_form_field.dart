@@ -1,3 +1,4 @@
+import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 
@@ -109,7 +110,7 @@ class _CustomTextFormFieldState extends State<CustomTextFormField> {
           ),
 
           hintText: widget.isNotes && widget.hintText.isEmpty 
-              ? 'Add any notes here...' 
+              ? context.tr('notes_hint') 
               : widget.hintText,
           hintStyle: TextStyle(
             color: Colors.grey.shade400,

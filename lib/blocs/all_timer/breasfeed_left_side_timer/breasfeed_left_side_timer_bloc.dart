@@ -11,14 +11,16 @@ part 'breasfeed_left_side_timer_state.dart';
 
 class BreasfeedLeftSideTimerBloc
     extends Bloc<BreasfeedLeftSideTimerEvent, BreasfeedLeftSideTimerState> {
-  final TimerRepository _timerRepository = getIt<TimerRepository>();
+  final TimerRepository _timerRepository;
 
   Timer? _timer;
   Duration _duration = Duration.zero;
   DateTime? _startTime;
   DateTime? _endTime;
 
-  BreasfeedLeftSideTimerBloc() : super(BreasfeedLeftSideTimerInitial()) {
+  BreasfeedLeftSideTimerBloc({TimerRepository? timerRepository})
+    : _timerRepository = timerRepository ?? getIt<TimerRepository>(),
+      super(BreasfeedLeftSideTimerInitial()) {
     on<BreasfeedLeftSideTimerEvent>((event, emit) {
       // TODO: implement event handler
     });

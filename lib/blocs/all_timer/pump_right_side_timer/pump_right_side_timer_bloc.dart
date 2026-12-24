@@ -12,14 +12,16 @@ part 'pump_right_side_timer_state.dart';
 
 class PumpRightSideTimerBloc
     extends Bloc<PumpRightSideTimerEvent, PumpRightSideTimerState> {
-  final TimerRepository _timerRepository = getIt<TimerRepository>();
+  final TimerRepository _timerRepository;
 
   Timer? _timer;
   Duration _duration = Duration.zero;
   DateTime? _startTime;
   DateTime? _endTime;
 
-  PumpRightSideTimerBloc() : super(PumpRightSideTimerInitial()) {
+  PumpRightSideTimerBloc({TimerRepository? timerRepository})
+    : _timerRepository = timerRepository ?? getIt<TimerRepository>(),
+      super(PumpRightSideTimerInitial()) {
     on<PumpRightSideTimerEvent>((event, emit) {
       // TODO: implement event handler
     });

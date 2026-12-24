@@ -1,14 +1,21 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:open_baby_sara/core/constant/iso_tooth_descriptions_constants.dart';
+import 'package:open_baby_sara/core/utils/measurement_helper.dart';
 import 'package:open_baby_sara/data/models/activity_model.dart';
 
 /// Calculates the total feed amount from a list of feed activities.
-double calculateTotalFeedAmount(List<ActivityModel> feedActivities) {
-  return feedActivities.fold(
-    0.0,
-    (sum, activity) => sum + ((activity.data['totalAmount'] ?? 0).toDouble()),
-  );
+double calculateTotalFeedAmount(List<ActivityModel> feedActivities) =>
+    _totalVolume(feedActivities, getFeedUnit(feedActivities));
+
+/// Adds up volumes in [unit]; records may mix oz and ml.
+double _totalVolume(List<ActivityModel> activities, String unit) {
+  return activities.fold(0.0, (sum, activity) {
+    final amount = (activity.data['totalAmount'] as num? ?? 0).toDouble();
+    final from = activity.data['totalUnit']?.toString() ?? '';
+    return sum +
+        convertVolume(amount, from: from.isEmpty ? unit : from, to: unit);
+  });
 }
 
 String getFeedUnit(List<ActivityModel> feedActivities) {
@@ -21,12 +28,8 @@ String getFeedUnit(List<ActivityModel> feedActivities) {
   return 'ml';
 }
 
-double calculateTotalPumpAmount(List<ActivityModel> pumpActivities) {
-  return pumpActivities.fold(
-    0.0,
-    (sum, activity) => sum + ((activity.data['totalAmount'] ?? 0).toDouble()),
-  );
-}
+double calculateTotalPumpAmount(List<ActivityModel> pumpActivities) =>
+    _totalVolume(pumpActivities, getPumpUnit(pumpActivities) ?? 'ml');
 
 String? getPumpUnit(List<ActivityModel> pumpActivities) {
   return pumpActivities.isNotEmpty
@@ -138,17 +141,17 @@ String? getLastFeedSummary(
     if (parts.isNotEmpty) {
       return '${parts.join(' · ')}\n$timeText';
     }
-    return '${context.tr('last_feed')} at\n$timeText';
+    return '${context.tr('last_feed')}\n$timeText';
   }
 
   final amount = last.data['totalAmount']?.toString() ?? '';
   final unit = last.data['totalUnit']?.toString() ?? '';
 
   if (amount.isNotEmpty && unit.isNotEmpty && amount != '0' && amount != '0.0') {
-    return '${context.tr('last_feed')} $amount $unit\nat $timeText';
+    return '${context.tr('last_feed')} $amount $unit\n$timeText';
   }
 
-  return '${context.tr('last_feed')} at\n$timeText';
+  return '${context.tr('last_feed')}\n$timeText';
 }
 
 String? getLastSleepSummary(
@@ -201,7 +204,7 @@ String? getLastDiaperSummary(
   if (timeText == null) return '➕\n${context.tr('tap_to_start_only')}';
 
   final types = (last.data['mainSelection'] ?? []).join(' & ');
-  return '$types \nat $timeText';
+  return '$types \n$timeText';
 }
 
 String? getLastPumpSummary(
@@ -218,10 +221,10 @@ String? getLastPumpSummary(
   final unit = last.data['totalUnit'] ?? '';
 
   if (amount.toString().isNotEmpty && unit.toString().isNotEmpty) {
-    return '${context.tr('last_pump')} $amount $unit\nat $timeText';
+    return '${context.tr('last_pump')} $amount $unit\n$timeText';
   }
 
-  return '${context.tr('last_pump')} at\n$timeText';
+  return '${context.tr('last_pump')}\n$timeText';
 }
 
 String? getLastWeight(List<ActivityModel> activities, BuildContext context) {
@@ -242,7 +245,7 @@ String? getLastWeight(List<ActivityModel> activities, BuildContext context) {
 
   final weight = last.data['weight'] ?? '';
   final unit = last.data['weightUnit'] ?? '';
-  return '$weight $unit \nat $timeText';
+  return '$weight $unit \n$timeText';
 }
 
 String? getLastHeight(List<ActivityModel> activities, BuildContext context) {
@@ -263,7 +266,7 @@ String? getLastHeight(List<ActivityModel> activities, BuildContext context) {
 
   final height = last.data['height'] ?? '';
   final heightUnit = last.data['heightUnit'] ?? '';
-  return '$height $heightUnit \nat $timeText';
+  return '$height $heightUnit \n$timeText';
 }
 
 String? getLastHeadSize(List<ActivityModel> activities, BuildContext context) {
@@ -284,7 +287,7 @@ String? getLastHeadSize(List<ActivityModel> activities, BuildContext context) {
 
   final headSize = last.data['headSize'] ?? '';
   final headSizeUnit = last.data['headSizeUnit'] ?? '';
-  return '$headSize $headSizeUnit \nat $timeText';
+  return '$headSize $headSizeUnit \n$timeText';
 }
 
 String? getLastBabyFirstsSummary(
@@ -474,72 +477,4 @@ String? getLastGrowthMetricSummary({
   final unit = last.data[unitKey]?.toString() ?? '';
 
   return '$value $unit';
-}
-
-String? getActivitySummary(ActivityModel activity, BuildContext context) {
-  switch (activity.activityType) {
-    case 'feed':
-    case 'breastFeed':
-    case 'bottleFeed':
-    case 'solids':
-      return getLastFeedSummary([activity], context);
-
-    case 'pumpLeftRight':
-    case 'pumpTotal':
-      return getLastPumpSummary([activity], context);
-
-    case 'sleep':
-      return getLastSleepSummary([activity], false, context);
-
-    case 'diaper':
-      return getLastDiaperSummary([activity], context);
-
-    case 'medication':
-      return getLastMedicationSummary([activity], context);
-
-    case 'growth':
-      final weightSummary = getLastGrowthMetricSummary(
-        activities: [activity],
-        fieldKey: 'weight',
-        unitKey: 'weightUnit',
-      );
-      final heightSummary = getLastGrowthMetricSummary(
-        activities: [activity],
-        fieldKey: 'height',
-        unitKey: 'heightUnit',
-      );
-      final headSizeSummary = getLastGrowthMetricSummary(
-        activities: [activity],
-        fieldKey: 'headSize',
-        unitKey: 'headSizeUnit',
-      );
-
-      final parts = [
-        if (weightSummary != null && weightSummary.isNotEmpty)
-          '${context.tr('weight')}: $weightSummary',
-        if (heightSummary != null && heightSummary.isNotEmpty)
-          '${context.tr('height')}: $heightSummary',
-        if (headSizeSummary != null && headSizeSummary.isNotEmpty)
-          '${context.tr('head_size')}: $headSizeSummary',
-      ];
-      return parts.isEmpty ? null : parts.join('\n');
-
-    case 'babyFirsts':
-      return getLastBabyFirstsSummary([activity], context);
-
-    case 'teething':
-      return getLastTeethingSummary([activity], context);
-
-    case 'vaccination':
-      return getLastVaccinationSummary([activity], context);
-
-    case 'doctorVisit':
-      return getLastDoctorVisitSummary([activity], context);
-
-    case 'fever':
-      return getLastFeverSummary([activity], context);
-
-    default:
-      return context.tr('activity_recorded');
-  }
 }

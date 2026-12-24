@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
+import 'package:open_baby_sara/core/utils/measurement_helper.dart';
 
 enum MeasurementOfUnitNames { drink, weight, height, temperature }
 
 class CustomInputFieldWithToggle extends StatefulWidget {
   MeasurementOfUnitNames selectedMeasurementOfUnit;
   final void Function(double value, String unit)? onChanged;
+  final VoidCallback? onCleared;
   bool vertical;
   final String title;
   final double? initialValue;
@@ -16,6 +18,7 @@ class CustomInputFieldWithToggle extends StatefulWidget {
     this.selectedMeasurementOfUnit = MeasurementOfUnitNames.drink,
     this.vertical = false,
     required this.onChanged,
+    this.onCleared,
     required this.title,
     this.initialValue,
     this.initialUnit,
@@ -35,15 +38,18 @@ class _CustomInputFieldWithToggleState
 
   final TextEditingController _controller = TextEditingController();
 
-  List<bool> isSelected = [true, false];
+  late List<bool> isSelected;
 
   @override
   void initState() {
     super.initState();
+    // Index 0 is the imperial unit in every list above.
+    final imperial = prefersImperial();
+    isSelected = [imperial, !imperial];
     
     // Set initial value if provided
     if (widget.initialValue != null) {
-      _controller.text = widget.initialValue!.toStringAsFixed(1);
+      _controller.text = trimNumber(widget.initialValue!);
     }
     
     // Set initial unit if provided
@@ -61,8 +67,11 @@ class _CustomInputFieldWithToggleState
     super.didUpdateWidget(oldWidget);
     
     // Update value if initialValue changed
-    if (widget.initialValue != null && widget.initialValue != oldWidget.initialValue) {
-      _controller.text = widget.initialValue!.toStringAsFixed(1);
+    // (but never rewrite what is being typed: "6." already means 6).
+    if (widget.initialValue != null &&
+        widget.initialValue != oldWidget.initialValue &&
+        widget.initialValue != parseDecimal(_controller.text)) {
+      _controller.text = trimNumber(widget.initialValue!);
     }
     
     // Update unit if initialUnit changed
@@ -99,7 +108,7 @@ class _CustomInputFieldWithToggleState
   void handleToggleChange(int index) {
     if (isSelected[index]) return;
 
-    final currentValue = double.tryParse(_controller.text);
+    final currentValue = parseDecimal(_controller.text);
     final oldUnit = getSelectedUnitLabel();
 
     setState(() {
@@ -111,8 +120,8 @@ class _CustomInputFieldWithToggleState
     final newUnit = getSelectedUnitLabel();
     if (currentValue != null) {
       final converted = convertValue(currentValue, from: oldUnit, to: newUnit);
-      final rounded = double.parse(converted.toStringAsFixed(1));
-      _controller.text = rounded.toStringAsFixed(1);
+      final rounded = double.parse(converted.toStringAsFixed(2));
+      _controller.text = trimNumber(rounded);
       widget.onChanged?.call(rounded, newUnit);
     }
   }
@@ -132,8 +141,10 @@ class _CustomInputFieldWithToggleState
   }
 
   void handleInputChange(String value) {
-    final parsed = double.tryParse(value);
-    if (parsed != null && widget.onChanged != null) {
+    final parsed = parseDecimal(value);
+    if (parsed == null) {
+      widget.onCleared?.call();
+    } else if (widget.onChanged != null) {
       widget.onChanged!(parsed, getSelectedUnitLabel());
     }
   }
@@ -151,8 +162,8 @@ class _CustomInputFieldWithToggleState
     if (from == to) return value;
 
     // DRINK: oz <-> ml
-    if ((from == 'oz' && to == 'ml') || (from == 'ml' && to == 'oz')) {
-      return from == 'oz' ? value * 29.5735 : value / 29.5735;
+    if (widget.selectedMeasurementOfUnit == MeasurementOfUnitNames.drink) {
+      return convertVolume(value, from: from, to: to);
     }
 
     // WEIGHT: lb <-> kg

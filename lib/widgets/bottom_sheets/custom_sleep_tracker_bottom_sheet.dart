@@ -1,9 +1,8 @@
-import 'package:another_flushbar/flushbar.dart';
 import 'package:duration_picker/duration_picker.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:open_baby_sara/app/routes/navigation_wrapper.dart';
+import 'package:open_baby_sara/core/utils/measurement_helper.dart';
 import 'package:open_baby_sara/blocs/activity/activity_bloc.dart';
 import 'package:open_baby_sara/blocs/all_timer/sleep_timer/sleep_timer_bloc.dart';
 import 'package:open_baby_sara/core/app_colors.dart';
@@ -91,16 +90,19 @@ class _CustomSleepTrackerBottomSheetState
         totalSleepTime = formatDuration(widget.duration!);
       }
 
-      Future.microtask(() {
-        final sleepBloc = context.read<SleepTimerBloc>();
-        sleepBloc.add(
-          SetDurationTimer(
-            duration: widget.duration ?? Duration.zero,
-            activityType: 'sleepTimer',
-          ),
-        );
-        sleepBloc.add(StopTimer(activityType: 'sleepTimer'));
-      });
+      // Old records only stored hour and minute; sleep may cross midnight.
+      if (endTime!.isBefore(start!)) {
+        start = start!.subtract(const Duration(days: 1));
+      }
+
+      // The timer bloc is scoped to this sheet while editing.
+      context.read<SleepTimerBloc>().add(
+        SetEndTimeTimer(
+          activityType: 'sleepTimer',
+          startTime: start!,
+          endTime: endTime!,
+        ),
+      );
     } else {
       // New record mode - check timer state
       // If timer is running, get start time from timer
@@ -194,7 +196,7 @@ class _CustomSleepTrackerBottomSheetState
           if (rootContext.mounted) {
             final message = state is ActivityAdded
                 ? context.tr('activity_was_added')
-                : (context.tr('activity_was_updated') ?? context.tr('activity_was_added'));
+                : (context.tr('activity_was_updated'));
             showCustomFlushbar(
               rootContext,
               context.tr('success'),
@@ -349,9 +351,12 @@ class _CustomSleepTrackerBottomSheetState
                             children: [
                               /// Text('Start Time - End Time Picker Placeholder'),
                               SizedBox(height: 16),
-                              SleepTimerCircle(activityType: 'sleepTimer'),
-                              SizedBox(height: 32.h),
-                              Divider(color: Colors.grey.shade300),
+                              // A finished sleep has nothing left to time.
+                              if (!widget.isEdit) ...[
+                                SleepTimerCircle(activityType: 'sleepTimer'),
+                                SizedBox(height: 32.h),
+                                Divider(color: Colors.grey.shade300),
+                              ],
                               Row(
                                 mainAxisAlignment:
                                     MainAxisAlignment.spaceBetween,
@@ -362,7 +367,7 @@ class _CustomSleepTrackerBottomSheetState
                                     initialText: 'initialText',
                                     initialDateTime: start,
                                     maxDate: DateTime.now(), // Prevent future dates
-                                    minDate: DateTime.now().subtract(const Duration(days: 365)), // 1 year ago limit
+                                    minDate: earliestEntryDate(widget.existingActivity), // 1 year ago limit
                                     onDateTimeSelected: (selected) {
                                       // If timer is running, switch to manual mode (stop timer)
                                       final currentState = context.read<SleepTimerBloc>().state;
@@ -372,16 +377,14 @@ class _CustomSleepTrackerBottomSheetState
                                       // Future date check
                                       final now = DateTime.now();
                                       if (selected.isAfter(now)) {
-                                        _showError(context.tr("date_in_future") ?? 
-                                            "Start time cannot be in the future");
+                                        _showError(context.tr("date_in_future"));
                                         return;
                                       }
                                       
                                       // Too old date check (1 year ago)
-                                      final oneYearAgo = now.subtract(const Duration(days: 365));
+                                      final oneYearAgo = earliestEntryDate(widget.existingActivity);
                                       if (selected.isBefore(oneYearAgo)) {
-                                        _showError(context.tr("date_too_old") ?? 
-                                            "Date cannot be more than 1 year ago");
+                                        _showError(context.tr("date_too_old"));
                                         return;
                                       }
                                       
@@ -394,8 +397,7 @@ class _CustomSleepTrackerBottomSheetState
                                         }
                                         // Start and end time cannot be the same
                                         if (selected.isAtSameMomentAs(endTime!)) {
-                                          _showError(context.tr("start_end_time_same") ?? 
-                                              "Start and end time cannot be the same");
+                                          _showError(context.tr("start_end_time_same"));
                                           return;
                                         }
                                         // Check 24 hour limit
@@ -456,7 +458,7 @@ class _CustomSleepTrackerBottomSheetState
                                         // Otherwise use 1 year ago limit
                                         minDate: start != null 
                                             ? start! // If start time exists, end time must be at least start time
-                                            : DateTime.now().subtract(const Duration(days: 365)), // 1 year ago limit
+                                            : earliestEntryDate(widget.existingActivity), // 1 year ago limit
                                         onDateTimeSelected: (selected) {
                                           // If timer is running, switch to manual mode (stop timer)
                                           final currentState = context.read<SleepTimerBloc>().state;
@@ -471,8 +473,7 @@ class _CustomSleepTrackerBottomSheetState
                                           // Future date check
                                           final now = DateTime.now();
                                           if (selected.isAfter(now)) {
-                                            _showError(context.tr("date_in_future") ?? 
-                                                "End time cannot be in the future");
+                                            _showError(context.tr("date_in_future"));
                                             return;
                                           }
                                           
@@ -480,10 +481,9 @@ class _CustomSleepTrackerBottomSheetState
                                           // But if start time exists and start time is not older than 1 year,
                                           // it's enough that end time is not older than 1 year
                                           // If start time exists, end time must be after start time (checked above)
-                                          final oneYearAgo = now.subtract(const Duration(days: 365));
+                                          final oneYearAgo = earliestEntryDate(widget.existingActivity);
                                           if (selected.isBefore(oneYearAgo)) {
-                                            _showError(context.tr("date_too_old") ?? 
-                                                "Date cannot be more than 1 year ago");
+                                            _showError(context.tr("date_too_old"));
                                             return;
                                           }
                                           
@@ -498,8 +498,7 @@ class _CustomSleepTrackerBottomSheetState
                                             }
                                             // Start and end time cannot be the same
                                             if (selected.isAtSameMomentAs(start!)) {
-                                              _showError(context.tr("start_end_time_same") ?? 
-                                                  "Start and end time cannot be the same");
+                                              _showError(context.tr("start_end_time_same"));
                                               return;
                                             }
                                             // Check 24 hour limit (for full DateTime objects)
@@ -640,8 +639,7 @@ class _CustomSleepTrackerBottomSheetState
       
       // Scenario 4.5: Start and end time cannot be the same (duration cannot be 0)
       if (difference.inSeconds == 0) {
-        _showError(context.tr("start_end_time_same") ?? 
-            "Start and end time cannot be the same");
+        _showError(context.tr("start_end_time_same"));
         return false;
       }
       
@@ -651,8 +649,7 @@ class _CustomSleepTrackerBottomSheetState
       // difference() automatically accounts for dates because full DateTime objects are used
       // 24 hours = 86400 seconds (exactly 24 hours is not included, must be less than 24 hours)
       if (difference.inSeconds >= 86400) {
-        _showError(context.tr("sleep_duration_exceeds_one_day") ?? 
-            "Sleep duration cannot exceed 24 hours");
+        _showError(context.tr("sleep_duration_exceeds_one_day"));
         return false;
       }
     }
@@ -662,15 +659,13 @@ class _CustomSleepTrackerBottomSheetState
     // 24 hours = 86400 seconds (exactly 24 hours is not included)
     if (duration != null) {
       if (duration.inSeconds >= 86400) {
-        _showError(context.tr("sleep_duration_exceeds_one_day") ?? 
-            "Sleep duration cannot exceed 24 hours");
+        _showError(context.tr("sleep_duration_exceeds_one_day"));
         return false;
       }
       
       // Scenario 4.5: Duration cannot be 0
       if (duration.inSeconds == 0) {
-        _showError(context.tr("start_end_time_same") ?? 
-            "Sleep duration cannot be zero");
+        _showError(context.tr("start_end_time_same"));
         return false;
       }
     }
@@ -796,24 +791,21 @@ class _CustomSleepTrackerBottomSheetState
 
     // Scenario 4.5: Start and end time cannot be the same
     if (start!.isAtSameMomentAs(endTime!)) {
-      _showError(context.tr("start_end_time_same") ?? 
-          "Start and end time cannot be the same");
+      _showError(context.tr("start_end_time_same"));
       return;
     }
 
     // Scenario 4.3: Future date check - start and end time cannot be in the future
     final now = DateTime.now();
     if (start!.isAfter(now) || endTime!.isAfter(now)) {
-      _showError(context.tr("date_in_future") ?? 
-          "Start and end time cannot be in the future");
+      _showError(context.tr("date_in_future"));
       return;
     }
 
     // Scenario 7.1: Too old date check (1 year ago)
-    final oneYearAgo = now.subtract(const Duration(days: 365));
+    final oneYearAgo = earliestEntryDate(widget.existingActivity);
     if (start!.isBefore(oneYearAgo) || endTime!.isBefore(oneYearAgo)) {
-      _showError(context.tr("date_too_old") ?? 
-          "Date cannot be more than 1 year ago");
+      _showError(context.tr("date_too_old"));
       return;
     }
 
@@ -834,8 +826,7 @@ class _CustomSleepTrackerBottomSheetState
     // 1 minute tolerance (60000 ms) between duration and calculated duration
     // This tolerance accepts small differences between manually selected values and calculated values
     if ((widget.duration!.inMilliseconds - calculatedDuration.inMilliseconds).abs() > 60000) {
-      _showError(context.tr("sleep_duration_mismatch") ?? 
-          "Duration does not match the time difference between start and end time");
+      _showError(context.tr("sleep_duration_mismatch"));
       return;
     }
 
@@ -910,9 +901,9 @@ class _CustomSleepTrackerBottomSheetState
     final minutes = duration.inMinutes.remainder(60);
 
     if (hours > 0) {
-      return '${hours}h ${minutes}m';
+      return '$hours ${'hours_short'.tr()} $minutes ${'minutes_short'.tr()}';
     } else {
-      return '${minutes}m';
+      return '$minutes ${'minutes_short'.tr()}';
     }
   }
 
@@ -948,16 +939,14 @@ class _CustomSleepTrackerBottomSheetState
         // Future date check
         final now = DateTime.now();
         if (newStart.isAfter(now)) {
-          _showError(context.tr("date_in_future") ?? 
-              "Calculated start time cannot be in the future");
+          _showError(context.tr("date_in_future"));
           return;
         }
         
         // Too old date check
-        final oneYearAgo = now.subtract(const Duration(days: 365));
+        final oneYearAgo = earliestEntryDate(widget.existingActivity);
         if (newStart.isBefore(oneYearAgo)) {
-          _showError(context.tr("date_too_old") ?? 
-              "Calculated start time cannot be more than 1 year ago");
+          _showError(context.tr("date_too_old"));
           return;
         }
       } else if (newStart != null) {
@@ -967,8 +956,7 @@ class _CustomSleepTrackerBottomSheetState
         // Future date check
         final now = DateTime.now();
         if (newEnd.isAfter(now)) {
-          _showError(context.tr("date_in_future") ?? 
-              "Calculated end time cannot be in the future");
+          _showError(context.tr("date_in_future"));
           return;
         }
       } else {
@@ -978,10 +966,9 @@ class _CustomSleepTrackerBottomSheetState
         newStart = now.subtract(setDuration);
         
         // Too old date check
-        final oneYearAgo = now.subtract(const Duration(days: 365));
+        final oneYearAgo = earliestEntryDate(widget.existingActivity);
         if (newStart.isBefore(oneYearAgo)) {
-          _showError(context.tr("date_too_old") ?? 
-              "Calculated start time cannot be more than 1 year ago");
+          _showError(context.tr("date_too_old"));
           return;
         }
       }

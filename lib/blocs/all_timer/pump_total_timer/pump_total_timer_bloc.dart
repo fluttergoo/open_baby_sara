@@ -12,14 +12,16 @@ part 'pump_total_timer_state.dart';
 
 class PumpTotalTimerBloc
     extends Bloc<PumpTotalTimerEvent, PumpTotalTimerState> {
-  final TimerRepository _timerRepository = getIt<TimerRepository>();
+  final TimerRepository _timerRepository;
 
   Timer? _timer;
   Duration _duration = Duration.zero;
   DateTime? _startTime;
   DateTime? _endTime;
 
-  PumpTotalTimerBloc() : super(PumpTotalTimerInitial()) {
+  PumpTotalTimerBloc({TimerRepository? timerRepository})
+    : _timerRepository = timerRepository ?? getIt<TimerRepository>(),
+      super(PumpTotalTimerInitial()) {
     on<PumpTotalTimerEvent>((event, emit) {
       // TODO: implement event handler
     });

@@ -11,14 +11,16 @@ part 'sleep_timer_event.dart';
 part 'sleep_timer_state.dart';
 
 class SleepTimerBloc extends Bloc<SleepTimerEvent, SleepTimerState> {
-  final TimerRepository _timerRepository = getIt<TimerRepository>();
+  final TimerRepository _timerRepository;
 
   Timer? _timer;
   Duration _duration = Duration.zero;
   DateTime? _startTime;
   DateTime? _endTime;
 
-  SleepTimerBloc() : super(SleepTimerInitial()) {
+  SleepTimerBloc({TimerRepository? timerRepository})
+    : _timerRepository = timerRepository ?? getIt<TimerRepository>(),
+      super(SleepTimerInitial()) {
     on<SleepTimerEvent>((event, emit) {
       // TODO: implement event handler
     });

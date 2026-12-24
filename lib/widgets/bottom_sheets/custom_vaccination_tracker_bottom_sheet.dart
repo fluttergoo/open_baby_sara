@@ -1,7 +1,7 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:open_baby_sara/app/routes/navigation_wrapper.dart';
+import 'package:open_baby_sara/core/utils/measurement_helper.dart';
 import 'package:open_baby_sara/blocs/activity/activity_bloc.dart';
 import 'package:open_baby_sara/blocs/vaccination/vaccination_bloc.dart';
 import 'package:open_baby_sara/core/app_colors.dart';
@@ -13,7 +13,7 @@ import 'package:open_baby_sara/widgets/custom_bottom_sheet_header.dart';
 import 'package:open_baby_sara/widgets/custom_date_time_picker.dart';
 import 'package:open_baby_sara/widgets/custom_show_flush_bar.dart';
 import 'package:open_baby_sara/widgets/custom_text_form_field.dart';
-import 'package:open_baby_sara/widgets/show_dialog_add_vaccination.dart';
+import 'package:open_baby_sara/widgets/saved_names_dialog.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:uuid/uuid.dart';
 
@@ -110,7 +110,7 @@ class _CustomVaccinationTrackerBottomSheetState
   void _showError(String message) {
     showCustomFlushbar(
       context,
-      context.tr('warning') ?? 'Warning',
+      context.tr('warning'),
       message,
       Icons.warning_outlined,
       color: Colors.orange,
@@ -140,7 +140,7 @@ class _CustomVaccinationTrackerBottomSheetState
           if (rootContext.mounted) {
             final message = state is ActivityAdded
                 ? context.tr('activity_was_added')
-                : (context.tr('activity_was_updated') ?? context.tr('activity_was_added'));
+                : (context.tr('activity_was_updated'));
             showCustomFlushbar(
               rootContext,
               context.tr('success'),
@@ -193,21 +193,19 @@ class _CustomVaccinationTrackerBottomSheetState
                             initialText: 'initialText',
                             initialDateTime: selectedDatetime,
                             maxDate: DateTime.now(), // Prevent future dates
-                            minDate: DateTime.now().subtract(const Duration(days: 365)), // 1 year ago limit
+                            minDate: earliestEntryDate(widget.existingActivity), // 1 year ago limit
                             onDateTimeSelected: (selected) {
                               // Future date check
                               final now = DateTime.now();
                               if (selected.isAfter(now)) {
-                                _showError(context.tr("date_in_future") ?? 
-                                    "Date cannot be in the future");
+                                _showError(context.tr("date_in_future"));
                                 return;
                               }
                               
                               // Too old date check (1 year ago)
-                              final oneYearAgo = now.subtract(const Duration(days: 365));
+                              final oneYearAgo = earliestEntryDate(widget.existingActivity);
                               if (selected.isBefore(oneYearAgo)) {
-                                _showError(context.tr("date_too_old") ?? 
-                                    "Date cannot be more than 1 year ago");
+                                _showError(context.tr("date_too_old"));
                                 return;
                               }
                               
@@ -226,18 +224,7 @@ class _CustomVaccinationTrackerBottomSheetState
                         children: [
                           Text(context.tr('vaccinations')),
                           TextButton(
-                            onPressed: () {
-                              showDialogAddAndVaccination(
-                                buildContext: context,
-                                onAdd: (selectedList) {
-                                  if (selectedList != null) {
-                                    setState(() {
-                                      selectedVaccinations = selectedList;
-                                    });
-                                  }
-                                },
-                              );
-                            },
+                            onPressed: _chooseVaccinations,
                             child: Text(context.tr('add')),
                           ),
                         ],
@@ -248,7 +235,7 @@ class _CustomVaccinationTrackerBottomSheetState
                       if (selectedVaccinations.isNotEmpty) ...[
                         SizedBox(height: 10.h),
                         Text(
-                          context.tr('your_vaccination') ?? 'Your Vaccinations',
+                          context.tr('your_vaccination'),
                           style: Theme.of(context).textTheme.titleMedium?.copyWith(
                             fontWeight: FontWeight.bold,
                             fontSize: 16.sp,
@@ -349,27 +336,46 @@ class _CustomVaccinationTrackerBottomSheetState
     );
   }
 
+  Future<void> _chooseVaccinations() async {
+    final bloc = context.read<VaccinationBloc>();
+    List<String> saved(VaccinationState state) =>
+        state is VaccinationLoaded ? state.vaccinationList : const [];
+
+    final names = await showSavedNamesDialog(
+      context: context,
+      title: context.tr('vaccinations'),
+      color: AppColors.vaccineColor,
+      selected: selectedVaccinations,
+      initialNames: saved(bloc.state),
+      names: bloc.stream
+          .where((state) => state is VaccinationLoaded)
+          .map(saved),
+      onAdd: (name) => bloc.add(InsertVaccination(vaccinationName: name)),
+      onDelete: (name) => bloc.add(DeleteVaccination(vaccination: name)),
+    );
+    if (names != null && mounted) {
+      setState(() => selectedVaccinations = names);
+    }
+  }
+
   void onPressedSave() {
     // Validation: At least one vaccination must be selected (Scenario 3.1)
     if (selectedVaccinations.isEmpty) {
-      _showError(context.tr('please_enter_a_vaccination') ?? 
-          "Please enter a vaccination");
+      _showError(context.tr('please_enter_a_vaccination'));
       return;
     }
 
     // Validation: Date cannot be in the future (Scenario 3.2)
     final now = DateTime.now();
     if (selectedDatetime.isAfter(now)) {
-      _showError(context.tr("date_in_future") ?? 
-          "Date cannot be in the future");
+      _showError(context.tr("date_in_future"));
       return;
     }
 
     // Validation: Date cannot be more than 1 year ago (Scenario 3.3)
-    final oneYearAgo = now.subtract(const Duration(days: 365));
+    final oneYearAgo = earliestEntryDate(widget.existingActivity);
     if (selectedDatetime.isBefore(oneYearAgo)) {
-      _showError(context.tr("date_too_old") ?? 
-          "Date cannot be more than 1 year ago");
+      _showError(context.tr("date_too_old"));
       return;
     }
 

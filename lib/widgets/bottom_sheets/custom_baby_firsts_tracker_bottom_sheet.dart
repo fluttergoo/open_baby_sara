@@ -1,7 +1,7 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:open_baby_sara/app/routes/navigation_wrapper.dart';
+import 'package:open_baby_sara/core/utils/measurement_helper.dart';
 import 'package:open_baby_sara/blocs/activity/activity_bloc.dart';
 import 'package:open_baby_sara/blocs/milestone/milestone_bloc.dart';
 import 'package:open_baby_sara/core/app_colors.dart';
@@ -95,7 +95,7 @@ class _CustomBabyFirstsTrackerBottomSheetState
   void _showError(String message) {
     showCustomFlushbar(
       context,
-      context.tr('error') ?? 'Error',
+      context.tr('error'),
       message,
       Icons.error_outline,
       color: Colors.red,
@@ -125,7 +125,7 @@ class _CustomBabyFirstsTrackerBottomSheetState
           if (rootContext.mounted) {
             final message = state is ActivityAdded
                 ? context.tr('activity_was_added')
-                : (context.tr('activity_was_updated') ?? context.tr('activity_was_added'));
+                : (context.tr('activity_was_updated'));
             showCustomFlushbar(
               rootContext,
               context.tr('success'),
@@ -196,21 +196,19 @@ class _CustomBabyFirstsTrackerBottomSheetState
                                   initialText: 'initialText',
                                   initialDateTime: selectedDatetime,
                                   maxDate: DateTime.now(), // Prevent future dates
-                                  minDate: DateTime.now().subtract(const Duration(days: 365)), // 1 year ago limit
+                                  minDate: earliestEntryDate(widget.existingActivity), // 1 year ago limit
                                   onDateTimeSelected: (selected) {
                                     // Future date check
                                     final now = DateTime.now();
                                     if (selected.isAfter(now)) {
-                                      _showError(context.tr("date_in_future") ?? 
-                                          "Date cannot be in the future");
+                                      _showError(context.tr("date_in_future"));
                                       return;
                                     }
                                     
                                     // Too old date check (1 year ago)
-                                    final oneYearAgo = now.subtract(const Duration(days: 365));
+                                    final oneYearAgo = earliestEntryDate(widget.existingActivity);
                                     if (selected.isBefore(oneYearAgo)) {
-                                      _showError(context.tr("date_too_old") ?? 
-                                          "Date cannot be more than 1 year ago");
+                                      _showError(context.tr("date_too_old"));
                                       return;
                                     }
                                     
@@ -299,30 +297,26 @@ class _CustomBabyFirstsTrackerBottomSheetState
         selectedMilestoneTitle!.isEmpty ||
         selectedMilestoneDesc == null ||
         selectedMilestoneDesc!.isEmpty) {
-      _showError(context.tr("please_enter_baby_first_activity") ?? 
-          "Please enter baby first activity");
+      _showError(context.tr("please_enter_baby_first_activity"));
       return;
     }
 
     // Scenario 3.2: Gelecekteki tarih kontrolü
     if (selectedDatetime == null) {
-      _showError(context.tr("please_select_time") ?? 
-          "Please select time");
+      _showError(context.tr("please_select_time"));
       return;
     }
 
     final now = DateTime.now();
     if (selectedDatetime!.isAfter(now)) {
-      _showError(context.tr("date_in_future") ?? 
-          "Date cannot be in the future");
+      _showError(context.tr("date_in_future"));
       return;
     }
 
     // Scenario 3.3: Çok eski tarih kontrolü (1 yıl öncesi)
-    final oneYearAgo = now.subtract(const Duration(days: 365));
+    final oneYearAgo = earliestEntryDate(widget.existingActivity);
     if (selectedDatetime!.isBefore(oneYearAgo)) {
-      _showError(context.tr("date_too_old") ?? 
-          "Date cannot be more than 1 year ago");
+      _showError(context.tr("date_too_old"));
       return;
     }
 
@@ -361,7 +355,7 @@ class _CustomBabyFirstsTrackerBottomSheetState
 
       // BlocListener will handle closing the bottom sheet after state is emitted
     } catch (e) {
-      _showError('Error ${e.toString()}');
+      _showError(context.tr('save_failed'));
     }
   }
 
@@ -453,16 +447,15 @@ class _CustomBabyFirstsTrackerBottomSheetState
                             initialText: 'initialText',
                             initialDateTime: selectedDatetime,
                             maxDate: DateTime.now(), // Prevent future dates
-                            minDate: DateTime.now().subtract(const Duration(days: 365)), // 1 year ago limit
+                            minDate: earliestEntryDate(widget.existingActivity), // 1 year ago limit
                             onDateTimeSelected: (selected) {
                               // Future date check
                               final now = DateTime.now();
                               if (selected.isAfter(now)) {
                                 showCustomFlushbar(
                                   context,
-                                  context.tr('error') ?? 'Error',
-                                  context.tr("date_in_future") ?? 
-                                      "Date cannot be in the future",
+                                  context.tr('error'),
+                                  context.tr("date_in_future"),
                                   Icons.error_outline,
                                   color: Colors.red,
                                 );
@@ -470,13 +463,12 @@ class _CustomBabyFirstsTrackerBottomSheetState
                               }
                               
                               // Too old date check (1 year ago)
-                              final oneYearAgo = now.subtract(const Duration(days: 365));
+                              final oneYearAgo = earliestEntryDate(widget.existingActivity);
                               if (selected.isBefore(oneYearAgo)) {
                                 showCustomFlushbar(
                                   context,
-                                  context.tr('error') ?? 'Error',
-                                  context.tr("date_too_old") ?? 
-                                      "Date cannot be more than 1 year ago",
+                                  context.tr('error'),
+                                  context.tr("date_too_old"),
                                   Icons.error_outline,
                                   color: Colors.red,
                                 );

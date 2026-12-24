@@ -2,7 +2,7 @@ import 'package:duration_picker/duration_picker.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:open_baby_sara/app/routes/navigation_wrapper.dart';
+import 'package:open_baby_sara/core/utils/measurement_helper.dart';
 import 'package:open_baby_sara/blocs/activity/activity_bloc.dart';
 import 'package:open_baby_sara/blocs/all_timer/breasfeed_left_side_timer/breasfeed_left_side_timer_bloc.dart'
     as leftBreastfeed;
@@ -15,7 +15,6 @@ import 'package:open_baby_sara/data/repositories/locator.dart';
 import 'package:open_baby_sara/data/services/firebase/analytics_service.dart';
 import 'package:open_baby_sara/widgets/all_timers/breastfeed_left_side_timer.dart';
 import 'package:open_baby_sara/widgets/all_timers/breastfeed_right_side_timer.dart';
-import 'package:open_baby_sara/widgets/build_custom_snack_bar.dart';
 import 'package:open_baby_sara/widgets/custom_bottom_sheet_header.dart';
 import 'package:open_baby_sara/widgets/custom_date_time_picker.dart';
 import 'package:open_baby_sara/widgets/custom_show_flush_bar.dart';
@@ -91,8 +90,8 @@ class _CustomFeedTrackerBottomSheetState
     if (widget.isEdit && widget.existingActivity != null) {
       selectedDatetime = widget.existingActivity!.activityDateTime;
       final data = widget.existingActivity!.data;
-      if (widget.existingActivity!.activityType ==
-          ActivityType.bottleFeed.name) {
+      if (widget.existingActivity!.activityType !=
+          ActivityType.breastFeed.name) {
         selectedMainActivity = data['mainSelection'];
         feedAmout = (data['totalAmount'] ?? 0).toDouble();
         feedUnit = data['totalUnit'];
@@ -182,7 +181,7 @@ class _CustomFeedTrackerBottomSheetState
         final leftState = leftBloc.state;
         final rightState = rightBloc.state;
         
-        if (leftState is leftBreastfeed.TimerRunning && leftState.activityType == 'leftPumpTimer') {
+        if (leftState is leftBreastfeed.TimerRunning && leftState.activityType == 'leftBreastfeedTimer') {
           if (leftState.startTime != null) {
             setState(() {
               leftSideStartTime = leftState.startTime;
@@ -190,7 +189,7 @@ class _CustomFeedTrackerBottomSheetState
               leftSideEndTime = null;
             });
           }
-        } else if (leftState is leftBreastfeed.TimerStopped && leftState.activityType == 'leftPumpTimer') {
+        } else if (leftState is leftBreastfeed.TimerStopped && leftState.activityType == 'leftBreastfeedTimer') {
           if (leftState.startTime != null) {
             setState(() {
               leftSideStartTime = leftState.startTime;
@@ -208,7 +207,7 @@ class _CustomFeedTrackerBottomSheetState
           }
         }
         
-        if (rightState is rightBreastfeed.TimerRunning && rightState.activityType == 'rightPumpTimer') {
+        if (rightState is rightBreastfeed.TimerRunning && rightState.activityType == 'rightBreastfeedTimer') {
           if (rightState.startTime != null) {
             setState(() {
               rightSideStartTime = rightState.startTime;
@@ -216,7 +215,7 @@ class _CustomFeedTrackerBottomSheetState
               rightSideEndTime = null;
             });
           }
-        } else if (rightState is rightBreastfeed.TimerStopped && rightState.activityType == 'rightPumpTimer') {
+        } else if (rightState is rightBreastfeed.TimerStopped && rightState.activityType == 'rightBreastfeedTimer') {
           if (rightState.startTime != null) {
             setState(() {
               rightSideStartTime = rightState.startTime;
@@ -234,6 +233,17 @@ class _CustomFeedTrackerBottomSheetState
           }
         }
       });
+    }
+
+    // Records without times come back as 00:00–00:00. Treat them as empty,
+    // otherwise they can never be saved again.
+    if (widget.isEdit && leftSideStartTime != null && leftSideStartTime == leftSideEndTime) {
+      leftSideStartTime = null;
+      leftSideEndTime = null;
+    }
+    if (widget.isEdit && rightSideStartTime != null && rightSideStartTime == rightSideEndTime) {
+      rightSideStartTime = null;
+      rightSideEndTime = null;
     }
 
     // Listen to notes changes and save
@@ -296,7 +306,7 @@ class _CustomFeedTrackerBottomSheetState
           if (rootContext.mounted) {
             final message = state is ActivityAdded
                 ? context.tr('activity_was_added')
-                : (context.tr('activity_was_updated') ?? context.tr('activity_was_added'));
+                : (context.tr('activity_was_updated'));
             showCustomFlushbar(
               rootContext,
               context.tr('success'),
@@ -442,16 +452,14 @@ class _CustomFeedTrackerBottomSheetState
       // Scenario 4.2: Future date check
       final now = DateTime.now();
       if (selectedDatetime.isAfter(now)) {
-        _showError(context.tr("date_in_future") ?? 
-            "Feeding time cannot be in the future");
+        _showError(context.tr("date_in_future"));
         return;
       }
       
       // Scenario 4.6: Too old date check (1 year ago)
-      final oneYearAgo = now.subtract(const Duration(days: 365));
+      final oneYearAgo = earliestEntryDate(widget.existingActivity);
       if (selectedDatetime.isBefore(oneYearAgo)) {
-        _showError(context.tr("date_too_old") ?? 
-            "Date cannot be more than 1 year ago");
+        _showError(context.tr("date_too_old"));
         return;
       }
     } else {
@@ -473,22 +481,19 @@ class _CustomFeedTrackerBottomSheetState
         }
         
         if (leftSideStartTime!.isAtSameMomentAs(leftSideEndTime!)) {
-          _showError(context.tr("start_end_time_same") ?? 
-              "Start and end time cannot be the same");
+          _showError(context.tr("start_end_time_same"));
           return;
         }
         
         final now = DateTime.now();
         if (leftSideStartTime!.isAfter(now) || leftSideEndTime!.isAfter(now)) {
-          _showError(context.tr("date_in_future") ?? 
-              "Start and end time cannot be in the future");
+          _showError(context.tr("date_in_future"));
           return;
         }
         
-        final oneYearAgo = now.subtract(const Duration(days: 365));
+        final oneYearAgo = earliestEntryDate(widget.existingActivity);
         if (leftSideStartTime!.isBefore(oneYearAgo) || leftSideEndTime!.isBefore(oneYearAgo)) {
-          _showError(context.tr("date_too_old") ?? 
-              "Date cannot be more than 1 year ago");
+          _showError(context.tr("date_too_old"));
           return;
         }
       }
@@ -501,22 +506,19 @@ class _CustomFeedTrackerBottomSheetState
         }
         
         if (rightSideStartTime!.isAtSameMomentAs(rightSideEndTime!)) {
-          _showError(context.tr("start_end_time_same") ?? 
-              "Start and end time cannot be the same");
+          _showError(context.tr("start_end_time_same"));
           return;
         }
         
         final now = DateTime.now();
         if (rightSideStartTime!.isAfter(now) || rightSideEndTime!.isAfter(now)) {
-          _showError(context.tr("date_in_future") ?? 
-              "Start and end time cannot be in the future");
+          _showError(context.tr("date_in_future"));
           return;
         }
         
-        final oneYearAgo = now.subtract(const Duration(days: 365));
+        final oneYearAgo = earliestEntryDate(widget.existingActivity);
         if (rightSideStartTime!.isBefore(oneYearAgo) || rightSideEndTime!.isBefore(oneYearAgo)) {
-          _showError(context.tr("date_too_old") ?? 
-              "Date cannot be more than 1 year ago");
+          _showError(context.tr("date_too_old"));
           return;
         }
       }
@@ -598,18 +600,18 @@ class _CustomFeedTrackerBottomSheetState
       
       // Reset timer states
       context.read<leftBreastfeed.BreasfeedLeftSideTimerBloc>().add(
-        leftBreastfeed.ResetTimer(activityType: 'leftPumpTimer'),
+        leftBreastfeed.ResetTimer(activityType: 'leftBreastfeedTimer'),
       );
       context.read<rightBreastfeed.BreastfeedRightSideTimerBloc>().add(
-        rightBreastfeed.ResetTimer(activityType: 'rightPumpTimer'),
+        rightBreastfeed.ResetTimer(activityType: 'rightBreastfeedTimer'),
       );
       
       // BlocListener will handle closing the bottom sheet after state is emitted
     } catch (e) {
       showCustomFlushbar(
         context,
-        'Warning',
-        'Error ${e.toString()}',
+        context.tr('warning'),
+        context.tr('save_failed'),
         Icons.warning_outlined,
       );
     }
@@ -647,11 +649,11 @@ class _CustomFeedTrackerBottomSheetState
     }
 
     context.read<leftBreastfeed.BreasfeedLeftSideTimerBloc>().add(
-      leftBreastfeed.ResetTimer(activityType: 'leftPumpTimer'),
+      leftBreastfeed.ResetTimer(activityType: 'leftBreastfeedTimer'),
     );
 
     context.read<rightBreastfeed.BreastfeedRightSideTimerBloc>().add(
-      rightBreastfeed.ResetTimer(activityType: 'rightPumpTimer'),
+      rightBreastfeed.ResetTimer(activityType: 'rightBreastfeedTimer'),
     );
 
     showCustomFlushbar(
@@ -687,21 +689,19 @@ class _CustomFeedTrackerBottomSheetState
                 initialText: 'initialText',
                 initialDateTime: selectedDatetime,
                 maxDate: DateTime.now(), // Prevent future dates
-                minDate: DateTime.now().subtract(const Duration(days: 365)), // 1 year ago limit
+                minDate: earliestEntryDate(widget.existingActivity), // 1 year ago limit
                 onDateTimeSelected: (selected) {
                   // Future date check
                   final now = DateTime.now();
                   if (selected.isAfter(now)) {
-                    _showError(context.tr("date_in_future") ?? 
-                        "Feeding time cannot be in the future");
+                    _showError(context.tr("date_in_future"));
                     return;
                   }
                   
                   // Too old date check (1 year ago)
-                  final oneYearAgo = now.subtract(const Duration(days: 365));
+                  final oneYearAgo = earliestEntryDate(widget.existingActivity);
                   if (selected.isBefore(oneYearAgo)) {
-                    _showError(context.tr("date_too_old") ?? 
-                        "Date cannot be more than 1 year ago");
+                    _showError(context.tr("date_too_old"));
                     return;
                   }
                   
@@ -717,6 +717,7 @@ class _CustomFeedTrackerBottomSheetState
           Text(context.tr("feeding_type")),
           SizedBox(height: 5.h),
           FormulaBreastmilkSelector(
+            initialValue: selectedMainActivity,
             onChanged: (selectedValue) {
               setState(() {
                 selectedMainActivity = selectedValue;
@@ -805,10 +806,10 @@ class _CustomFeedTrackerBottomSheetState
               enabled: isEnabled,
               maxDate: DateTime.now(), // Prevent future dates
               minDate: isStartTime 
-                  ? DateTime.now().subtract(const Duration(days: 365)) // 1 year ago limit
+                  ? earliestEntryDate(widget.existingActivity) // 1 year ago limit
                   : (side == 'left' 
-                      ? (leftSideStartTime ?? DateTime.now().subtract(const Duration(days: 365)))
-                      : (rightSideStartTime ?? DateTime.now().subtract(const Duration(days: 365)))),
+                      ? (leftSideStartTime ?? earliestEntryDate(widget.existingActivity))
+                      : (rightSideStartTime ?? earliestEntryDate(widget.existingActivity))),
               onDateTimeSelected: (selected) {
                 if (isStartTime) {
                   _onStartTimeSelected(selected, side);
@@ -827,16 +828,14 @@ class _CustomFeedTrackerBottomSheetState
     // Future date check
     final now = DateTime.now();
     if (selected.isAfter(now)) {
-      _showError(context.tr("date_in_future") ?? 
-          "Start time cannot be in the future");
+      _showError(context.tr("date_in_future"));
       return;
     }
     
     // Too old date check (1 year ago)
-    final oneYearAgo = now.subtract(const Duration(days: 365));
+    final oneYearAgo = earliestEntryDate(widget.existingActivity);
     if (selected.isBefore(oneYearAgo)) {
-      _showError(context.tr("date_too_old") ?? 
-          "Date cannot be more than 1 year ago");
+      _showError(context.tr("date_too_old"));
       return;
     }
     
@@ -850,8 +849,7 @@ class _CustomFeedTrackerBottomSheetState
         }
         // Start and end time cannot be the same
         if (selected.isAtSameMomentAs(leftSideEndTime!)) {
-          _showError(context.tr("start_end_time_same") ?? 
-              "Start and end time cannot be the same");
+          _showError(context.tr("start_end_time_same"));
           return;
         }
         // Calculate duration
@@ -866,11 +864,11 @@ class _CustomFeedTrackerBottomSheetState
       // If timer is running, switch to manual mode (stop timer)
       final currentState = context.read<leftBreastfeed.BreasfeedLeftSideTimerBloc>().state;
       final isTimerRunning = currentState is leftBreastfeed.TimerRunning && 
-                             currentState.activityType == 'leftPumpTimer';
+                             currentState.activityType == 'leftBreastfeedTimer';
       
       if (isTimerRunning) {
         context.read<leftBreastfeed.BreasfeedLeftSideTimerBloc>().add(
-          leftBreastfeed.StopTimer(activityType: 'leftPumpTimer'),
+          leftBreastfeed.StopTimer(activityType: 'leftBreastfeedTimer'),
         );
       }
       
@@ -878,7 +876,7 @@ class _CustomFeedTrackerBottomSheetState
       context.read<leftBreastfeed.BreasfeedLeftSideTimerBloc>().add(
         leftBreastfeed.SetStartTimeTimer(
           startTime: selected,
-          activityType: 'leftPumpTimer',
+          activityType: 'leftBreastfeedTimer',
         ),
       );
     } else if (side == 'right') {
@@ -891,8 +889,7 @@ class _CustomFeedTrackerBottomSheetState
         }
         // Start and end time cannot be the same
         if (selected.isAtSameMomentAs(rightSideEndTime!)) {
-          _showError(context.tr("start_end_time_same") ?? 
-              "Start and end time cannot be the same");
+          _showError(context.tr("start_end_time_same"));
           return;
         }
         // Calculate duration
@@ -907,11 +904,11 @@ class _CustomFeedTrackerBottomSheetState
       // If timer is running, switch to manual mode (stop timer)
       final currentState = context.read<rightBreastfeed.BreastfeedRightSideTimerBloc>().state;
       final isTimerRunning = currentState is rightBreastfeed.TimerRunning && 
-                             currentState.activityType == 'rightPumpTimer';
+                             currentState.activityType == 'rightBreastfeedTimer';
       
       if (isTimerRunning) {
         context.read<rightBreastfeed.BreastfeedRightSideTimerBloc>().add(
-          rightBreastfeed.StopTimer(activityType: 'rightPumpTimer'),
+          rightBreastfeed.StopTimer(activityType: 'rightBreastfeedTimer'),
         );
       }
       
@@ -919,7 +916,7 @@ class _CustomFeedTrackerBottomSheetState
       context.read<rightBreastfeed.BreastfeedRightSideTimerBloc>().add(
         rightBreastfeed.SetStartTimeTimer(
           startTime: selected,
-          activityType: 'rightPumpTimer',
+          activityType: 'rightBreastfeedTimer',
         ),
       );
     }
@@ -930,7 +927,7 @@ class _CustomFeedTrackerBottomSheetState
     if (side == 'left') {
       final currentState = context.read<leftBreastfeed.BreasfeedLeftSideTimerBloc>().state;
       final isRunning = currentState is leftBreastfeed.TimerRunning && 
-                         currentState.activityType == 'leftPumpTimer';
+                         currentState.activityType == 'leftBreastfeedTimer';
       
       if (isRunning) {
         // Cannot select end time while timer is running
@@ -939,7 +936,7 @@ class _CustomFeedTrackerBottomSheetState
     } else {
       final currentState = context.read<rightBreastfeed.BreastfeedRightSideTimerBloc>().state;
       final isRunning = currentState is rightBreastfeed.TimerRunning && 
-                         currentState.activityType == 'rightPumpTimer';
+                         currentState.activityType == 'rightBreastfeedTimer';
       
       if (isRunning) {
         // Cannot select end time while timer is running
@@ -950,16 +947,14 @@ class _CustomFeedTrackerBottomSheetState
     // Future date check
     final now = DateTime.now();
     if (selected.isAfter(now)) {
-      _showError(context.tr("date_in_future") ?? 
-          "End time cannot be in the future");
+      _showError(context.tr("date_in_future"));
       return;
     }
     
     // Too old date check (1 year ago)
-    final oneYearAgo = now.subtract(const Duration(days: 365));
+    final oneYearAgo = earliestEntryDate(widget.existingActivity);
     if (selected.isBefore(oneYearAgo)) {
-      _showError(context.tr("date_too_old") ?? 
-          "Date cannot be more than 1 year ago");
+      _showError(context.tr("date_too_old"));
       return;
     }
     
@@ -972,8 +967,7 @@ class _CustomFeedTrackerBottomSheetState
         }
         // Start and end time cannot be the same
         if (selected.isAtSameMomentAs(leftSideStartTime!)) {
-          _showError(context.tr("start_end_time_same") ?? 
-              "Start and end time cannot be the same");
+          _showError(context.tr("start_end_time_same"));
           return;
         }
         // Calculate duration
@@ -988,7 +982,7 @@ class _CustomFeedTrackerBottomSheetState
       // SetEndTimeTimer event will stop timer (switch to manual mode)
       context.read<leftBreastfeed.BreasfeedLeftSideTimerBloc>().add(
         leftBreastfeed.SetEndTimeTimer(
-          activityType: 'leftPumpTimer',
+          activityType: 'leftBreastfeedTimer',
           endTime: selected,
           startTime: leftSideStartTime, // Send current start time
         ),
@@ -1002,8 +996,7 @@ class _CustomFeedTrackerBottomSheetState
         }
         // Start and end time cannot be the same
         if (selected.isAtSameMomentAs(rightSideStartTime!)) {
-          _showError(context.tr("start_end_time_same") ?? 
-              "Start and end time cannot be the same");
+          _showError(context.tr("start_end_time_same"));
           return;
         }
         // Calculate duration
@@ -1018,7 +1011,7 @@ class _CustomFeedTrackerBottomSheetState
       // SetEndTimeTimer event will stop timer (switch to manual mode)
       context.read<rightBreastfeed.BreastfeedRightSideTimerBloc>().add(
         rightBreastfeed.SetEndTimeTimer(
-          activityType: 'rightPumpTimer',
+          activityType: 'rightBreastfeedTimer',
           endTime: selected,
           startTime: rightSideStartTime, // Send current start time
         ),
@@ -1064,16 +1057,14 @@ class _CustomFeedTrackerBottomSheetState
           // Future date check
           final now = DateTime.now();
           if (newStart.isAfter(now)) {
-            _showError(context.tr("date_in_future") ?? 
-                "Calculated start time cannot be in the future");
+            _showError(context.tr("date_in_future"));
             return;
           }
           
           // Too old date check
-          final oneYearAgo = now.subtract(const Duration(days: 365));
+          final oneYearAgo = earliestEntryDate(widget.existingActivity);
           if (newStart.isBefore(oneYearAgo)) {
-            _showError(context.tr("date_too_old") ?? 
-                "Calculated start time cannot be more than 1 year ago");
+            _showError(context.tr("date_too_old"));
             return;
           }
         } else if (oldStart != null) {
@@ -1084,8 +1075,7 @@ class _CustomFeedTrackerBottomSheetState
           // Future date check
           final now = DateTime.now();
           if (newEnd.isAfter(now)) {
-            _showError(context.tr("date_in_future") ?? 
-                "Calculated end time cannot be in the future");
+            _showError(context.tr("date_in_future"));
             return;
           }
         } else {
@@ -1095,10 +1085,9 @@ class _CustomFeedTrackerBottomSheetState
           newStart = now.subtract(setDuration);
           
           // Too old date check
-          final oneYearAgo = now.subtract(const Duration(days: 365));
+          final oneYearAgo = earliestEntryDate(widget.existingActivity);
           if (newStart.isBefore(oneYearAgo)) {
-            _showError(context.tr("date_too_old") ?? 
-                "Calculated start time cannot be more than 1 year ago");
+            _showError(context.tr("date_too_old"));
             return;
           }
         }
@@ -1113,7 +1102,7 @@ class _CustomFeedTrackerBottomSheetState
         context.read<leftBreastfeed.BreasfeedLeftSideTimerBloc>().add(
           leftBreastfeed.SetDurationTimer(
             duration: setDuration,
-            activityType: 'leftPumpTimer',
+            activityType: 'leftBreastfeedTimer',
           ),
         );
         
@@ -1122,7 +1111,7 @@ class _CustomFeedTrackerBottomSheetState
           context.read<leftBreastfeed.BreasfeedLeftSideTimerBloc>().add(
             leftBreastfeed.SetStartTimeTimer(
               startTime: newStart,
-              activityType: 'leftPumpTimer',
+              activityType: 'leftBreastfeedTimer',
             ),
           );
         }
@@ -1131,7 +1120,7 @@ class _CustomFeedTrackerBottomSheetState
         if (newEnd != null && newEnd != oldEnd) {
           context.read<leftBreastfeed.BreasfeedLeftSideTimerBloc>().add(
             leftBreastfeed.SetEndTimeTimer(
-              activityType: 'leftPumpTimer',
+              activityType: 'leftBreastfeedTimer',
               endTime: newEnd,
               startTime: newStart,
             ),
@@ -1149,16 +1138,14 @@ class _CustomFeedTrackerBottomSheetState
           // Future date check
           final now = DateTime.now();
           if (newStart.isAfter(now)) {
-            _showError(context.tr("date_in_future") ?? 
-                "Calculated start time cannot be in the future");
+            _showError(context.tr("date_in_future"));
             return;
           }
           
           // Too old date check
-          final oneYearAgo = now.subtract(const Duration(days: 365));
+          final oneYearAgo = earliestEntryDate(widget.existingActivity);
           if (newStart.isBefore(oneYearAgo)) {
-            _showError(context.tr("date_too_old") ?? 
-                "Calculated start time cannot be more than 1 year ago");
+            _showError(context.tr("date_too_old"));
             return;
           }
         } else if (oldStart != null) {
@@ -1169,8 +1156,7 @@ class _CustomFeedTrackerBottomSheetState
           // Future date check
           final now = DateTime.now();
           if (newEnd.isAfter(now)) {
-            _showError(context.tr("date_in_future") ?? 
-                "Calculated end time cannot be in the future");
+            _showError(context.tr("date_in_future"));
             return;
           }
         } else {
@@ -1180,10 +1166,9 @@ class _CustomFeedTrackerBottomSheetState
           newStart = now.subtract(setDuration);
           
           // Too old date check
-          final oneYearAgo = now.subtract(const Duration(days: 365));
+          final oneYearAgo = earliestEntryDate(widget.existingActivity);
           if (newStart.isBefore(oneYearAgo)) {
-            _showError(context.tr("date_too_old") ?? 
-                "Calculated start time cannot be more than 1 year ago");
+            _showError(context.tr("date_too_old"));
             return;
           }
         }
@@ -1198,7 +1183,7 @@ class _CustomFeedTrackerBottomSheetState
         context.read<rightBreastfeed.BreastfeedRightSideTimerBloc>().add(
           rightBreastfeed.SetDurationTimer(
             duration: setDuration,
-            activityType: 'rightPumpTimer',
+            activityType: 'rightBreastfeedTimer',
           ),
         );
         
@@ -1207,7 +1192,7 @@ class _CustomFeedTrackerBottomSheetState
           context.read<rightBreastfeed.BreastfeedRightSideTimerBloc>().add(
             rightBreastfeed.SetStartTimeTimer(
               startTime: newStart,
-              activityType: 'rightPumpTimer',
+              activityType: 'rightBreastfeedTimer',
             ),
           );
         }
@@ -1216,7 +1201,7 @@ class _CustomFeedTrackerBottomSheetState
         if (newEnd != null && newEnd != oldEnd) {
           context.read<rightBreastfeed.BreastfeedRightSideTimerBloc>().add(
             rightBreastfeed.SetEndTimeTimer(
-              activityType: 'rightPumpTimer',
+              activityType: 'rightBreastfeedTimer',
               endTime: newEnd,
               startTime: newStart,
             ),
@@ -1328,12 +1313,12 @@ class _CustomFeedTrackerBottomSheetState
             if (selectedSide == 'left')
               BreastfeedLeftSideTimer(
                 size: 140,
-                activityType: 'leftPumpTimer',
+                activityType: 'leftBreastfeedTimer',
               )
             else
               BreastfeedRightSideTimer(
                 size: 140,
-                activityType: 'rightPumpTimer',
+                activityType: 'rightBreastfeedTimer',
               ),
             SizedBox(height: 24.h),
             // Unified Information Box - Show both sides info
@@ -1399,14 +1384,14 @@ class _CustomFeedTrackerBottomSheetState
     >(
       listener: (context, state) {
         if (state is leftBreastfeed.TimerStopped &&
-            state.activityType == 'leftPumpTimer') {
+            state.activityType == 'leftBreastfeedTimer') {
           setState(() {
             leftSideEndTime = state.endTime;
             leftSideTotalTime = state.duration;
             if (state.startTime != null) leftSideStartTime = state.startTime;
           });
         } else if (state is leftBreastfeed.TimerRunning &&
-            state.activityType == 'leftPumpTimer') {
+            state.activityType == 'leftBreastfeedTimer') {
           setState(() {
             leftSideEndTime = null;
             leftSideStartTime = state.startTime;
@@ -1426,7 +1411,7 @@ class _CustomFeedTrackerBottomSheetState
       >(
         builder: (context, state) {
           final isLeftTimerRunning = state is leftBreastfeed.TimerRunning &&
-              state.activityType == 'leftPumpTimer';
+              state.activityType == 'leftBreastfeedTimer';
           return _buildInfoBox(
             'left',
             context.tr("left_side"),
@@ -1447,14 +1432,14 @@ class _CustomFeedTrackerBottomSheetState
     >(
       listener: (context, state) {
         if (state is rightBreastfeed.TimerStopped &&
-            state.activityType == 'rightPumpTimer') {
+            state.activityType == 'rightBreastfeedTimer') {
           setState(() {
             rightSideEndTime = state.endTime;
             rightSideTotalTime = state.duration;
             if (state.startTime != null) rightSideStartTime = state.startTime;
           });
         } else if (state is rightBreastfeed.TimerRunning &&
-            state.activityType == 'rightPumpTimer') {
+            state.activityType == 'rightBreastfeedTimer') {
           setState(() {
             rightSideEndTime = null;
             rightSideStartTime = state.startTime;
@@ -1474,7 +1459,7 @@ class _CustomFeedTrackerBottomSheetState
       >(
         builder: (context, state) {
           final isRightTimerRunning = state is rightBreastfeed.TimerRunning &&
-              state.activityType == 'rightPumpTimer';
+              state.activityType == 'rightBreastfeedTimer';
           return _buildInfoBox(
             'right',
             context.tr("right_side"),
@@ -1524,7 +1509,7 @@ class _CustomFeedTrackerBottomSheetState
                           initialDateTime: startTime,
                           enabled: true,
                           maxDate: DateTime.now(),
-                          minDate: DateTime.now().subtract(const Duration(days: 365)),
+                          minDate: earliestEntryDate(widget.existingActivity),
                           onDateTimeSelected: (selected) {
                             _onStartTimeSelected(selected, side);
                           },
@@ -1546,8 +1531,8 @@ class _CustomFeedTrackerBottomSheetState
                           enabled: endTimeEnabled,
                           maxDate: DateTime.now(),
                           minDate: side == 'left' 
-                              ? (leftSideStartTime ?? DateTime.now().subtract(const Duration(days: 365)))
-                              : (rightSideStartTime ?? DateTime.now().subtract(const Duration(days: 365))),
+                              ? (leftSideStartTime ?? earliestEntryDate(widget.existingActivity))
+                              : (rightSideStartTime ?? earliestEntryDate(widget.existingActivity)),
                           onDateTimeSelected: (selected) {
                             _onEndTimeSelected(selected, side);
                           },

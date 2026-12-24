@@ -2,7 +2,7 @@ import 'package:duration_picker/duration_picker.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:open_baby_sara/app/routes/navigation_wrapper.dart';
+import 'package:open_baby_sara/core/utils/measurement_helper.dart';
 import 'package:open_baby_sara/blocs/activity/activity_bloc.dart';
 import 'package:open_baby_sara/blocs/all_timer/pump_left_side_timer/pump_left_side_timer_bloc.dart'
     as pumpLeft;
@@ -288,6 +288,21 @@ class _CustomPumpTrackerBottomSheetState
       });
     }
 
+    // Records without times come back as 00:00–00:00. Treat them as empty,
+    // otherwise they can never be saved again.
+    if (widget.isEdit && totalStartTime != null && totalStartTime == totalEndTime) {
+      totalStartTime = null;
+      totalEndTime = null;
+    }
+    if (widget.isEdit && leftSideStartTime != null && leftSideStartTime == leftSideEndTime) {
+      leftSideStartTime = null;
+      leftSideEndTime = null;
+    }
+    if (widget.isEdit && rightSideStartTime != null && rightSideStartTime == rightSideEndTime) {
+      rightSideStartTime = null;
+      rightSideEndTime = null;
+    }
+
     // Listen to notes changes and save
     notesTotalController.addListener(_onTotalNotesChanged);
     notesController.addListener(_onLeftRightNotesChanged);
@@ -348,7 +363,7 @@ class _CustomPumpTrackerBottomSheetState
           if (rootContext.mounted) {
             final message = state is ActivityAdded
                 ? context.tr('activity_was_added')
-                : (context.tr('activity_was_updated') ?? context.tr('activity_was_added'));
+                : (context.tr('activity_was_updated'));
             showCustomFlushbar(
               rootContext,
               context.tr('success'),
@@ -478,8 +493,7 @@ class _CustomPumpTrackerBottomSheetState
       // Scenario 4.3: Eksik Alanlar (Total Pump)
       // At least start/end time or amount is required
       if ((totalStartTime == null || totalEndTime == null) && (totalAmount == null || totalAmount == 0)) {
-        _showError(context.tr("please_enter_start_end_time_or_amount") ?? 
-            "Please enter start/end time or amount");
+        _showError(context.tr("please_enter_start_end_time_or_amount"));
         return;
       }
       
@@ -491,22 +505,19 @@ class _CustomPumpTrackerBottomSheetState
         }
         
         if (totalStartTime!.isAtSameMomentAs(totalEndTime!)) {
-          _showError(context.tr("start_end_time_same") ?? 
-              "Start and end time cannot be the same");
+          _showError(context.tr("start_end_time_same"));
           return;
         }
         
         final now = DateTime.now();
         if (totalStartTime!.isAfter(now) || totalEndTime!.isAfter(now)) {
-          _showError(context.tr("date_in_future") ?? 
-              "Start and end time cannot be in the future");
+          _showError(context.tr("date_in_future"));
           return;
         }
         
-        final oneYearAgo = now.subtract(const Duration(days: 365));
+        final oneYearAgo = earliestEntryDate(widget.existingActivity);
         if (totalStartTime!.isBefore(oneYearAgo) || totalEndTime!.isBefore(oneYearAgo)) {
-          _showError(context.tr("date_too_old") ?? 
-              "Date cannot be more than 1 year ago");
+          _showError(context.tr("date_too_old"));
           return;
         }
       }
@@ -517,8 +528,7 @@ class _CustomPumpTrackerBottomSheetState
       final hasRightSide = rightSideStartTime != null && rightSideEndTime != null;
       
       if (!hasLeftSide && !hasRightSide) {
-        _showError(context.tr("please_enter_start_end_time_or_amount") ?? 
-            "Please enter start/end time for at least one side");
+        _showError(context.tr("please_enter_start_end_time_or_amount"));
         return;
       }
       
@@ -530,22 +540,19 @@ class _CustomPumpTrackerBottomSheetState
         }
         
         if (leftSideStartTime!.isAtSameMomentAs(leftSideEndTime!)) {
-          _showError(context.tr("start_end_time_same") ?? 
-              "Start and end time cannot be the same");
+          _showError(context.tr("start_end_time_same"));
           return;
         }
         
         final now = DateTime.now();
         if (leftSideStartTime!.isAfter(now) || leftSideEndTime!.isAfter(now)) {
-          _showError(context.tr("date_in_future") ?? 
-              "Start and end time cannot be in the future");
+          _showError(context.tr("date_in_future"));
           return;
         }
         
-        final oneYearAgo = now.subtract(const Duration(days: 365));
+        final oneYearAgo = earliestEntryDate(widget.existingActivity);
         if (leftSideStartTime!.isBefore(oneYearAgo) || leftSideEndTime!.isBefore(oneYearAgo)) {
-          _showError(context.tr("date_too_old") ?? 
-              "Date cannot be more than 1 year ago");
+          _showError(context.tr("date_too_old"));
           return;
         }
       }
@@ -558,22 +565,19 @@ class _CustomPumpTrackerBottomSheetState
         }
         
         if (rightSideStartTime!.isAtSameMomentAs(rightSideEndTime!)) {
-          _showError(context.tr("start_end_time_same") ?? 
-              "Start and end time cannot be the same");
+          _showError(context.tr("start_end_time_same"));
           return;
         }
         
         final now = DateTime.now();
         if (rightSideStartTime!.isAfter(now) || rightSideEndTime!.isAfter(now)) {
-          _showError(context.tr("date_in_future") ?? 
-              "Start and end time cannot be in the future");
+          _showError(context.tr("date_in_future"));
           return;
         }
         
-        final oneYearAgo = now.subtract(const Duration(days: 365));
+        final oneYearAgo = earliestEntryDate(widget.existingActivity);
         if (rightSideStartTime!.isBefore(oneYearAgo) || rightSideEndTime!.isBefore(oneYearAgo)) {
-          _showError(context.tr("date_too_old") ?? 
-              "Date cannot be more than 1 year ago");
+          _showError(context.tr("date_too_old"));
           return;
         }
       }
@@ -671,8 +675,8 @@ class _CustomPumpTrackerBottomSheetState
     } catch (e) {
       showCustomFlushbar(
         context,
-        'Warning',
-        'Error ${e.toString()}',
+        context.tr('warning'),
+        context.tr('save_failed'),
         Icons.warning_outlined,
       );
     }
@@ -869,7 +873,7 @@ class _CustomPumpTrackerBottomSheetState
                           initialDateTime: totalStartTime,
                           enabled: true,
                           maxDate: DateTime.now(),
-                          minDate: DateTime.now().subtract(const Duration(days: 365)),
+                          minDate: earliestEntryDate(widget.existingActivity),
                           onDateTimeSelected: (selected) {
                             _onTotalStartTimeSelected(selected);
                           },
@@ -890,7 +894,7 @@ class _CustomPumpTrackerBottomSheetState
                           initialDateTime: totalEndTime,
                           enabled: endTimeEnabled,
                           maxDate: DateTime.now(),
-                          minDate: totalStartTime ?? DateTime.now().subtract(const Duration(days: 365)),
+                          minDate: totalStartTime ?? earliestEntryDate(widget.existingActivity),
                           onDateTimeSelected: (selected) {
                             _onTotalEndTimeSelected(selected);
                           },
@@ -1247,7 +1251,7 @@ class _CustomPumpTrackerBottomSheetState
                           initialDateTime: startTime,
                           enabled: true,
                           maxDate: DateTime.now(),
-                          minDate: DateTime.now().subtract(const Duration(days: 365)),
+                          minDate: earliestEntryDate(widget.existingActivity),
                           onDateTimeSelected: (selected) {
                             _onStartTimeSelected(selected, side);
                           },
@@ -1269,8 +1273,8 @@ class _CustomPumpTrackerBottomSheetState
                           enabled: endTimeEnabled,
                           maxDate: DateTime.now(),
                           minDate: side == 'left' 
-                              ? (leftSideStartTime ?? DateTime.now().subtract(const Duration(days: 365)))
-                              : (rightSideStartTime ?? DateTime.now().subtract(const Duration(days: 365))),
+                              ? (leftSideStartTime ?? earliestEntryDate(widget.existingActivity))
+                              : (rightSideStartTime ?? earliestEntryDate(widget.existingActivity)),
                           onDateTimeSelected: (selected) {
                             _onEndTimeSelected(selected, side);
                           },
@@ -1346,16 +1350,14 @@ class _CustomPumpTrackerBottomSheetState
     // Future date check
     final now = DateTime.now();
     if (selected.isAfter(now)) {
-      _showError(context.tr("date_in_future") ?? 
-          "Start time cannot be in the future");
+      _showError(context.tr("date_in_future"));
       return;
     }
     
     // Too old date check (1 year ago)
-    final oneYearAgo = now.subtract(const Duration(days: 365));
+    final oneYearAgo = earliestEntryDate(widget.existingActivity);
     if (selected.isBefore(oneYearAgo)) {
-      _showError(context.tr("date_too_old") ?? 
-          "Date cannot be more than 1 year ago");
+      _showError(context.tr("date_too_old"));
       return;
     }
     
@@ -1368,8 +1370,7 @@ class _CustomPumpTrackerBottomSheetState
       }
       // Start and end time cannot be the same
       if (selected.isAtSameMomentAs(totalEndTime!)) {
-        _showError(context.tr("start_end_time_same") ?? 
-            "Start and end time cannot be the same");
+        _showError(context.tr("start_end_time_same"));
         return;
       }
       // Calculate duration
@@ -1415,16 +1416,14 @@ class _CustomPumpTrackerBottomSheetState
     // Future date check
     final now = DateTime.now();
     if (selected.isAfter(now)) {
-      _showError(context.tr("date_in_future") ?? 
-          "End time cannot be in the future");
+      _showError(context.tr("date_in_future"));
       return;
     }
     
     // Too old date check (1 year ago)
-    final oneYearAgo = now.subtract(const Duration(days: 365));
+    final oneYearAgo = earliestEntryDate(widget.existingActivity);
     if (selected.isBefore(oneYearAgo)) {
-      _showError(context.tr("date_too_old") ?? 
-          "Date cannot be more than 1 year ago");
+      _showError(context.tr("date_too_old"));
       return;
     }
     
@@ -1436,8 +1435,7 @@ class _CustomPumpTrackerBottomSheetState
       }
       // Start and end time cannot be the same
       if (selected.isAtSameMomentAs(totalStartTime!)) {
-        _showError(context.tr("start_end_time_same") ?? 
-            "Start and end time cannot be the same");
+        _showError(context.tr("start_end_time_same"));
         return;
       }
       // Calculate duration
@@ -1463,16 +1461,14 @@ class _CustomPumpTrackerBottomSheetState
     // Future date check
     final now = DateTime.now();
     if (selected.isAfter(now)) {
-      _showError(context.tr("date_in_future") ?? 
-          "Start time cannot be in the future");
+      _showError(context.tr("date_in_future"));
       return;
     }
     
     // Too old date check (1 year ago)
-    final oneYearAgo = now.subtract(const Duration(days: 365));
+    final oneYearAgo = earliestEntryDate(widget.existingActivity);
     if (selected.isBefore(oneYearAgo)) {
-      _showError(context.tr("date_too_old") ?? 
-          "Date cannot be more than 1 year ago");
+      _showError(context.tr("date_too_old"));
       return;
     }
     
@@ -1486,8 +1482,7 @@ class _CustomPumpTrackerBottomSheetState
         }
         // Start and end time cannot be the same
         if (selected.isAtSameMomentAs(leftSideEndTime!)) {
-          _showError(context.tr("start_end_time_same") ?? 
-              "Start and end time cannot be the same");
+          _showError(context.tr("start_end_time_same"));
           return;
         }
         // Calculate duration
@@ -1527,8 +1522,7 @@ class _CustomPumpTrackerBottomSheetState
         }
         // Start and end time cannot be the same
         if (selected.isAtSameMomentAs(rightSideEndTime!)) {
-          _showError(context.tr("start_end_time_same") ?? 
-              "Start and end time cannot be the same");
+          _showError(context.tr("start_end_time_same"));
           return;
         }
         // Calculate duration
@@ -1586,16 +1580,14 @@ class _CustomPumpTrackerBottomSheetState
     // Future date check
     final now = DateTime.now();
     if (selected.isAfter(now)) {
-      _showError(context.tr("date_in_future") ?? 
-          "End time cannot be in the future");
+      _showError(context.tr("date_in_future"));
       return;
     }
     
     // Too old date check (1 year ago)
-    final oneYearAgo = now.subtract(const Duration(days: 365));
+    final oneYearAgo = earliestEntryDate(widget.existingActivity);
     if (selected.isBefore(oneYearAgo)) {
-      _showError(context.tr("date_too_old") ?? 
-          "Date cannot be more than 1 year ago");
+      _showError(context.tr("date_too_old"));
       return;
     }
     
@@ -1608,8 +1600,7 @@ class _CustomPumpTrackerBottomSheetState
         }
         // Start and end time cannot be the same
         if (selected.isAtSameMomentAs(leftSideStartTime!)) {
-          _showError(context.tr("start_end_time_same") ?? 
-              "Start and end time cannot be the same");
+          _showError(context.tr("start_end_time_same"));
           return;
         }
         // Calculate duration
@@ -1638,8 +1629,7 @@ class _CustomPumpTrackerBottomSheetState
         }
         // Start and end time cannot be the same
         if (selected.isAtSameMomentAs(rightSideEndTime!)) {
-          _showError(context.tr("start_end_time_same") ?? 
-              "Start and end time cannot be the same");
+          _showError(context.tr("start_end_time_same"));
           return;
         }
         // Calculate duration
@@ -1694,7 +1684,10 @@ class _CustomPumpTrackerBottomSheetState
           ? currentAmount.toStringAsFixed(1) 
           : '',
     );
-    String selectedUnit = currentUnit ?? 'oz';
+    String selectedUnit =
+        currentUnit != null && currentUnit.isNotEmpty
+            ? currentUnit
+            : (prefersImperial() ? 'oz' : 'ml');
 
     showDialog(
       context: context,
@@ -1746,7 +1739,7 @@ class _CustomPumpTrackerBottomSheetState
             ),
             TextButton(
               onPressed: () {
-                final value = double.tryParse(controller.text);
+                final value = parseDecimal(controller.text);
                 if (value != null && value > 0) {
                   setState(() {
                     if (side == 'left') {
@@ -1799,16 +1792,14 @@ class _CustomPumpTrackerBottomSheetState
           // Future date check
           final now = DateTime.now();
           if (newStart.isAfter(now)) {
-            _showError(context.tr("date_in_future") ?? 
-                "Calculated start time cannot be in the future");
+            _showError(context.tr("date_in_future"));
             return;
           }
           
           // Too old date check
-          final oneYearAgo = now.subtract(const Duration(days: 365));
+          final oneYearAgo = earliestEntryDate(widget.existingActivity);
           if (newStart.isBefore(oneYearAgo)) {
-            _showError(context.tr("date_too_old") ?? 
-                "Calculated start time cannot be more than 1 year ago");
+            _showError(context.tr("date_too_old"));
             return;
           }
         } else if (oldStart != null) {
@@ -1819,8 +1810,7 @@ class _CustomPumpTrackerBottomSheetState
           // Future date check
           final now = DateTime.now();
           if (newEnd.isAfter(now)) {
-            _showError(context.tr("date_in_future") ?? 
-                "Calculated end time cannot be in the future");
+            _showError(context.tr("date_in_future"));
             return;
           }
         } else {
@@ -1830,10 +1820,9 @@ class _CustomPumpTrackerBottomSheetState
           newStart = now.subtract(setDuration);
           
           // Too old date check
-          final oneYearAgo = now.subtract(const Duration(days: 365));
+          final oneYearAgo = earliestEntryDate(widget.existingActivity);
           if (newStart.isBefore(oneYearAgo)) {
-            _showError(context.tr("date_too_old") ?? 
-                "Calculated start time cannot be more than 1 year ago");
+            _showError(context.tr("date_too_old"));
             return;
           }
         }
@@ -1884,16 +1873,14 @@ class _CustomPumpTrackerBottomSheetState
           // Future date check
           final now = DateTime.now();
           if (newStart.isAfter(now)) {
-            _showError(context.tr("date_in_future") ?? 
-                "Calculated start time cannot be in the future");
+            _showError(context.tr("date_in_future"));
             return;
           }
           
           // Too old date check
-          final oneYearAgo = now.subtract(const Duration(days: 365));
+          final oneYearAgo = earliestEntryDate(widget.existingActivity);
           if (newStart.isBefore(oneYearAgo)) {
-            _showError(context.tr("date_too_old") ?? 
-                "Calculated start time cannot be more than 1 year ago");
+            _showError(context.tr("date_too_old"));
             return;
           }
         } else if (oldStart != null) {
@@ -1904,8 +1891,7 @@ class _CustomPumpTrackerBottomSheetState
           // Future date check
           final now = DateTime.now();
           if (newEnd.isAfter(now)) {
-            _showError(context.tr("date_in_future") ?? 
-                "Calculated end time cannot be in the future");
+            _showError(context.tr("date_in_future"));
             return;
           }
         } else {
@@ -1915,10 +1901,9 @@ class _CustomPumpTrackerBottomSheetState
           newStart = now.subtract(setDuration);
           
           // Too old date check
-          final oneYearAgo = now.subtract(const Duration(days: 365));
+          final oneYearAgo = earliestEntryDate(widget.existingActivity);
           if (newStart.isBefore(oneYearAgo)) {
-            _showError(context.tr("date_too_old") ?? 
-                "Calculated start time cannot be more than 1 year ago");
+            _showError(context.tr("date_too_old"));
             return;
           }
         }
@@ -1969,16 +1954,14 @@ class _CustomPumpTrackerBottomSheetState
           // Future date check
           final now = DateTime.now();
           if (newStart.isAfter(now)) {
-            _showError(context.tr("date_in_future") ?? 
-                "Calculated start time cannot be in the future");
+            _showError(context.tr("date_in_future"));
             return;
           }
           
           // Too old date check
-          final oneYearAgo = now.subtract(const Duration(days: 365));
+          final oneYearAgo = earliestEntryDate(widget.existingActivity);
           if (newStart.isBefore(oneYearAgo)) {
-            _showError(context.tr("date_too_old") ?? 
-                "Calculated start time cannot be more than 1 year ago");
+            _showError(context.tr("date_too_old"));
             return;
           }
         } else if (oldStart != null) {
@@ -1989,8 +1972,7 @@ class _CustomPumpTrackerBottomSheetState
           // Future date check
           final now = DateTime.now();
           if (newEnd.isAfter(now)) {
-            _showError(context.tr("date_in_future") ?? 
-                "Calculated end time cannot be in the future");
+            _showError(context.tr("date_in_future"));
             return;
           }
         } else {
@@ -2000,10 +1982,9 @@ class _CustomPumpTrackerBottomSheetState
           newStart = now.subtract(setDuration);
           
           // Too old date check
-          final oneYearAgo = now.subtract(const Duration(days: 365));
+          final oneYearAgo = earliestEntryDate(widget.existingActivity);
           if (newStart.isBefore(oneYearAgo)) {
-            _showError(context.tr("date_too_old") ?? 
-                "Calculated start time cannot be more than 1 year ago");
+            _showError(context.tr("date_too_old"));
             return;
           }
         }

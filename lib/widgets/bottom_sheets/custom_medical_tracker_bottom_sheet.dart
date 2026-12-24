@@ -1,7 +1,7 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:open_baby_sara/app/routes/navigation_wrapper.dart';
+import 'package:open_baby_sara/core/utils/measurement_helper.dart';
 import 'package:open_baby_sara/blocs/activity/activity_bloc.dart';
 import 'package:open_baby_sara/blocs/medication/medication_bloc.dart';
 import 'package:open_baby_sara/core/app_colors.dart';
@@ -14,7 +14,7 @@ import 'package:open_baby_sara/widgets/custom_bottom_sheet_header.dart';
 import 'package:open_baby_sara/widgets/custom_date_time_picker.dart';
 import 'package:open_baby_sara/widgets/custom_show_flush_bar.dart';
 import 'package:open_baby_sara/widgets/custom_text_form_field.dart';
-import 'package:open_baby_sara/widgets/medication_list_and_add_dialog.dart';
+import 'package:open_baby_sara/widgets/saved_names_dialog.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:uuid/uuid.dart';
 
@@ -44,6 +44,54 @@ class _CustomMedicalTrackerBottomSheetState
 
   List<MedicationModel> selectedMedications = [];
 
+  static const _units = ['drops', 'mg', 'mL', 'tabs', 'tsp'];
+
+  /// Older versions saved the unit in the language of the phone.
+  static String _normalizeUnit(String stored) {
+    for (final unit in _units) {
+      if (stored.toLowerCase() == unit.toLowerCase() || stored == unit.tr()) {
+        return unit;
+      }
+    }
+    return stored;
+  }
+
+  Future<void> _chooseMedications() async {
+    final bloc = context.read<MedicationBloc>();
+    List<MedicationModel> saved(MedicationState state) =>
+        state is MedicationLoaded ? state.medications : const [];
+
+    final names = await showSavedNamesDialog(
+      context: context,
+      title: context.tr('medications'),
+      color: AppColors.medicalColor,
+      selected: [for (final med in selectedMedications) med.name],
+      initialNames: [for (final med in saved(bloc.state)) med.name],
+      names: bloc.stream
+          .where((state) => state is MedicationLoaded)
+          .map((state) => [for (final med in saved(state)) med.name]),
+      onAdd:
+          (name) => bloc.add(
+            InsertMedication(medicationModel: MedicationModel(name: name)),
+          ),
+      onDelete: (name) {
+        for (final med in saved(bloc.state).where((m) => m.name == name)) {
+          bloc.add(DeleteMedication(id: med.id!));
+        }
+      },
+    );
+    if (names == null || !mounted) return;
+    setState(() {
+      // Keep the doses that were already entered.
+      selectedMedications = [
+        ...selectedMedications.where((med) => names.contains(med.name)),
+        for (final name in names)
+          if (!selectedMedications.any((med) => med.name == name))
+            MedicationModel(name: name, controller: TextEditingController()),
+      ];
+    });
+  }
+
   @override
   void initState() {
     super.initState();
@@ -60,8 +108,8 @@ class _CustomMedicalTrackerBottomSheetState
                   (e) {
                     final med = MedicationModel(
                       name: e['name'] ?? '',
-                      amount: e['amount'] ?? '',
-                      unit: e['unit'] ?? 'mg',
+                      amount: e['amount']?.toString() ?? '',
+                      unit: _normalizeUnit(e['unit']?.toString() ?? 'mg'),
                     );
                     // Initialize controller for existing medications
                     med.controller = TextEditingController(text: med.amount);
@@ -109,7 +157,7 @@ class _CustomMedicalTrackerBottomSheetState
   void _showError(String message) {
     showCustomFlushbar(
       context,
-      context.tr('warning') ?? 'Warning',
+      context.tr('warning'),
       message,
       Icons.warning_outlined,
     );
@@ -143,7 +191,7 @@ class _CustomMedicalTrackerBottomSheetState
           if (rootContext.mounted) {
             final message = state is ActivityAdded
                 ? context.tr('activity_was_added')
-                : (context.tr('activity_was_updated') ?? context.tr('activity_was_added'));
+                : (context.tr('activity_was_updated'));
             showCustomFlushbar(
               rootContext,
               context.tr('success'),
@@ -200,21 +248,19 @@ class _CustomMedicalTrackerBottomSheetState
                               initialText: 'initialText',
                               initialDateTime: selectedDatetime,
                               maxDate: DateTime.now(), // Prevent future dates
-                              minDate: DateTime.now().subtract(const Duration(days: 365)), // 1 year ago limit
+                              minDate: earliestEntryDate(widget.existingActivity), // 1 year ago limit
                               onDateTimeSelected: (selected) {
                                 // Future date check
                                 final now = DateTime.now();
                                 if (selected.isAfter(now)) {
-                                  _showError(context.tr("date_in_future") ?? 
-                                      "Date cannot be in the future");
+                                  _showError(context.tr("date_in_future"));
                                   return;
                                 }
                                 
                                 // Too old date check (1 year ago)
-                                final oneYearAgo = now.subtract(const Duration(days: 365));
+                                final oneYearAgo = earliestEntryDate(widget.existingActivity);
                                 if (selected.isBefore(oneYearAgo)) {
-                                  _showError(context.tr("date_too_old") ?? 
-                                      "Date cannot be more than 1 year ago");
+                                  _showError(context.tr("date_too_old"));
                                   return;
                                 }
                                 
@@ -231,24 +277,7 @@ class _CustomMedicalTrackerBottomSheetState
                           children: [
                             Text(context.tr('medications')),
                             TextButton(
-                              onPressed: () {
-                                showMedicationDialog(
-                                  buildContext: context,
-                                  onAdd: (selectedList) {
-                                    if (selectedList != null && selectedList.isNotEmpty) {
-                                      setState(() {
-                                        // Initialize controllers for new medications
-                                        for (var med in selectedList) {
-                                          if (med.controller == null) {
-                                            med.controller = TextEditingController();
-                                          }
-                                        }
-                                        selectedMedications = selectedList;
-                                      });
-                                    }
-                                  },
-                                );
-                              },
+                              onPressed: _chooseMedications,
                               child: Text(context.tr('add')),
                             ),
                           ],
@@ -308,17 +337,10 @@ class _CustomMedicalTrackerBottomSheetState
                                       DropdownButton<String>(
                                         value: med.unit.isEmpty ? 'mg' : med.unit,
                                         items:
-                                            [
-                                                  'drops',
-                                                  'mg',
-                                                  'mL',
-                                                  'tabs',
-                                                  'tsp',
-                                                  'none',
-                                                ]
+                                            {..._units, if (med.unit.isNotEmpty) med.unit}
                                                 .map(
                                                   (unit) => DropdownMenuItem(
-                                                    value: context.tr(unit),
+                                                    value: unit,
                                                     child: Text(
                                                       context.tr(unit),
                                                       style:
@@ -401,8 +423,7 @@ class _CustomMedicalTrackerBottomSheetState
   void onPressedSave() {
     // Validation: Check if at least one medication is selected
     if (selectedMedications.isEmpty) {
-      _showError(context.tr("please_enter_medication") ?? 
-          "Please enter a medication");
+      _showError(context.tr("please_enter_medication"));
       return;
     }
 
@@ -414,29 +435,25 @@ class _CustomMedicalTrackerBottomSheetState
     ).toList();
 
     if (invalidMedications.isNotEmpty) {
-      _showError(context.tr("please_enter_amount_and_unit") ?? 
-          "Please enter amount and unit for all medications");
+      _showError(context.tr("please_enter_amount_and_unit"));
       return;
     }
 
     // Validation: Check date
     if (selectedDatetime == null) {
-      _showError(context.tr("please_select_time") ?? 
-          "Please select a time");
+      _showError(context.tr("please_select_time"));
       return;
     }
 
     final now = DateTime.now();
     if (selectedDatetime!.isAfter(now)) {
-      _showError(context.tr("date_in_future") ?? 
-          "Date cannot be in the future");
+      _showError(context.tr("date_in_future"));
       return;
     }
 
-    final oneYearAgo = now.subtract(const Duration(days: 365));
+    final oneYearAgo = earliestEntryDate(widget.existingActivity);
     if (selectedDatetime!.isBefore(oneYearAgo)) {
-      _showError(context.tr("date_too_old") ?? 
-          "Date cannot be more than 1 year ago");
+      _showError(context.tr("date_too_old"));
       return;
     }
 

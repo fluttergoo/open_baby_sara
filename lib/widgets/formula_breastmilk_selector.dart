@@ -1,10 +1,16 @@
+import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 
 class FormulaBreastmilkSelector extends StatefulWidget {
   final void Function(String selectedValue) onChanged;
+  final String? initialValue;
 
-  const FormulaBreastmilkSelector({super.key, required this.onChanged});
+  const FormulaBreastmilkSelector({
+    super.key,
+    required this.onChanged,
+    this.initialValue,
+  });
 
   @override
   State<FormulaBreastmilkSelector> createState() =>
@@ -12,15 +18,15 @@ class FormulaBreastmilkSelector extends StatefulWidget {
 }
 
 class _FormulaBreastmilkSelectorState extends State<FormulaBreastmilkSelector> {
-  String selected = '';
+  late String selected = widget.initialValue ?? '';
 
   @override
   Widget build(BuildContext context) {
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        buildToggleButton("breast milk"),
-        buildToggleButton("formula"),
+        buildToggleButton("breast milk", "breast_milk"),
+        buildToggleButton("formula", "formula"),
       ],
     );
   }
@@ -32,7 +38,7 @@ class _FormulaBreastmilkSelectorState extends State<FormulaBreastmilkSelector> {
     });
   }
 
-  Widget buildToggleButton(String label) {
+  Widget buildToggleButton(String label, String textKey) {
     final isSelected = selected == label;
     final lightPurple = Color(0xFFE1BEE7); // Açık mor renk
 
@@ -48,7 +54,7 @@ class _FormulaBreastmilkSelectorState extends State<FormulaBreastmilkSelector> {
         ),
         child: Center(
           child: Text(
-            label,
+            context.tr(textKey),
             style: Theme.of(context).textTheme.titleMedium?.copyWith(
               color: isSelected ? Color(0xFFBA68C8) : Color(0xFFBA68C8),
               fontSize: 16.sp,

@@ -25,16 +25,18 @@ Widget customCheckboxTile({
             color: value ? Colors.white : Colors.grey,
           ),
           const SizedBox(width: 12),
-          Text(
-            label,
-            style:
-                value
-                    ? TextStyle(
-                      fontSize: 16,
-                      color: Colors.white,
-                      fontWeight: FontWeight.bold,
-                    )
-                    : TextStyle(fontSize: 16),
+          Expanded(
+            child: Text(
+              label,
+              style:
+                  value
+                      ? TextStyle(
+                        fontSize: 16,
+                        color: Colors.white,
+                        fontWeight: FontWeight.bold,
+                      )
+                      : TextStyle(fontSize: 16),
+            ),
           ),
         ],
       ),

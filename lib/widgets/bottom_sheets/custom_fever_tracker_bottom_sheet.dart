@@ -1,7 +1,7 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:open_baby_sara/app/routes/navigation_wrapper.dart';
+import 'package:open_baby_sara/core/utils/measurement_helper.dart';
 import 'package:open_baby_sara/blocs/activity/activity_bloc.dart';
 import 'package:open_baby_sara/core/app_colors.dart';
 import 'package:open_baby_sara/core/utils/shared_prefs_helper.dart';
@@ -41,6 +41,7 @@ class _CustomFeverTrackerBottomSheetState
   TextEditingController notesController = TextEditingController();
   double? temperature;
   String? temperatureUnit;
+  int _resetCounter = 0;
 
   @override
   void initState() {
@@ -126,7 +127,7 @@ class _CustomFeverTrackerBottomSheetState
           if (rootContext.mounted) {
             final message = state is ActivityAdded
                 ? context.tr('activity_was_added')
-                : (context.tr('activity_was_updated') ?? context.tr('activity_was_added'));
+                : (context.tr('activity_was_updated'));
             showCustomFlushbar(
               rootContext,
               context.tr('success'),
@@ -183,21 +184,19 @@ class _CustomFeverTrackerBottomSheetState
                               initialText: 'initialText',
                               initialDateTime: selectedDatetime,
                               maxDate: DateTime.now(), // Prevent future dates
-                              minDate: DateTime.now().subtract(const Duration(days: 365)), // 1 year ago limit
+                              minDate: earliestEntryDate(widget.existingActivity), // 1 year ago limit
                               onDateTimeSelected: (selected) {
                                 // Future date check
                                 final now = DateTime.now();
                                 if (selected.isAfter(now)) {
-                                  _showError(context.tr("date_in_future") ?? 
-                                      "Date cannot be in the future");
+                                  _showError(context.tr("date_in_future"));
                                   return;
                                 }
                                 
                                 // Too old date check (1 year ago)
-                                final oneYearAgo = now.subtract(const Duration(days: 365));
+                                final oneYearAgo = earliestEntryDate(widget.existingActivity);
                                 if (selected.isBefore(oneYearAgo)) {
-                                  _showError(context.tr("date_too_old") ?? 
-                                      "Date cannot be more than 1 year ago");
+                                  _showError(context.tr("date_too_old"));
                                   return;
                                 }
                                 
@@ -210,7 +209,7 @@ class _CustomFeverTrackerBottomSheetState
                         ),
                         Divider(color: Colors.grey.shade300),
                         CustomInputFieldWithToggle(
-                          key: ValueKey('temperature_${temperature}_${temperatureUnit}'),
+                          key: ValueKey('temperature_$_resetCounter'),
                           title: context.tr('enter_baby_temperature'),
                           selectedMeasurementOfUnit:
                               MeasurementOfUnitNames.temperature,
@@ -222,6 +221,7 @@ class _CustomFeverTrackerBottomSheetState
                               temperatureUnit = unit;
                             });
                           },
+                          onCleared: () => setState(() => temperature = null),
                         ),
                         Divider(color: Colors.grey.shade300),
 
@@ -284,37 +284,37 @@ class _CustomFeverTrackerBottomSheetState
 
     // Scenario 3.1: Temperature validation
     if (temperature == null) {
-      _showError(context.tr('please_enter_a_temperature') ?? 
-          'Please enter a temperature');
+      _showError(context.tr('please_enter_a_temperature'));
       return;
     }
 
     // Scenario 3.2: Temperature unit validation
     if (temperatureUnit == null || temperatureUnit!.isEmpty) {
-      _showError(context.tr('please_select_temperature_unit') ?? 
-          'Please select a temperature unit');
+      _showError(context.tr('please_select_temperature_unit'));
+      return;
+    }
+
+    if (!isPlausibleTemperature(temperature!, temperatureUnit!)) {
+      _showError(context.tr('temperature_out_of_range'));
       return;
     }
 
     // Scenario 3.3: Future date check
     if (selectedDatetime == null) {
-      _showError(context.tr("please_complete_all_fields") ?? 
-          "Please complete all fields");
+      _showError(context.tr("please_complete_all_fields"));
       return;
     }
 
     final now = DateTime.now();
     if (selectedDatetime!.isAfter(now)) {
-      _showError(context.tr("date_in_future") ?? 
-          "Date cannot be in the future");
+      _showError(context.tr("date_in_future"));
       return;
     }
 
     // Scenario 3.4: Too old date check (1 year ago)
-    final oneYearAgo = now.subtract(const Duration(days: 365));
+    final oneYearAgo = earliestEntryDate(widget.existingActivity);
     if (selectedDatetime!.isBefore(oneYearAgo)) {
-      _showError(context.tr("date_too_old") ?? 
-          "Date cannot be more than 1 year ago");
+      _showError(context.tr("date_too_old"));
       return;
     }
 
@@ -368,6 +368,7 @@ class _CustomFeverTrackerBottomSheetState
       notesController.clear();
       temperature = null;
       temperatureUnit = null;
+      _resetCounter++;
     });
 
     // Clear temporary notes

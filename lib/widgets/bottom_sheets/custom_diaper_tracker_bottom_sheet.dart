@@ -1,7 +1,7 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:open_baby_sara/app/routes/navigation_wrapper.dart';
+import 'package:open_baby_sara/core/utils/measurement_helper.dart';
 import 'package:open_baby_sara/blocs/activity/activity_bloc.dart';
 import 'package:open_baby_sara/core/app_colors.dart';
 import 'package:open_baby_sara/core/utils/shared_prefs_helper.dart';
@@ -118,7 +118,7 @@ class _CustomDiaperTrackerBottomSheetState
           if (rootContext.mounted) {
             final message = state is ActivityAdded
                 ? context.tr('activity_was_added')
-                : (context.tr('activity_was_updated') ?? context.tr('activity_was_added'));
+                : (context.tr('activity_was_updated'));
             showCustomFlushbar(
               rootContext,
               context.tr('success'),
@@ -170,21 +170,19 @@ class _CustomDiaperTrackerBottomSheetState
                             initialText: 'initialText',
                             initialDateTime: selectedDatetime,
                             maxDate: DateTime.now(), // Prevent future dates
-                            minDate: DateTime.now().subtract(const Duration(days: 365)), // 1 year ago limit
+                            minDate: earliestEntryDate(widget.existingActivity), // 1 year ago limit
                             onDateTimeSelected: (selected) {
                               // Future date check
                               final now = DateTime.now();
                               if (selected.isAfter(now)) {
-                                _showError(context.tr("date_in_future") ?? 
-                                    "Date cannot be in the future");
+                                _showError(context.tr("date_in_future"));
                                 return;
                               }
                               
                               // Too old date check (1 year ago)
-                              final oneYearAgo = now.subtract(const Duration(days: 365));
+                              final oneYearAgo = earliestEntryDate(widget.existingActivity);
                               if (selected.isBefore(oneYearAgo)) {
-                                _showError(context.tr("date_too_old") ?? 
-                                    "Date cannot be more than 1 year ago");
+                                _showError(context.tr("date_too_old"));
                                 return;
                               }
                               
@@ -319,24 +317,21 @@ class _CustomDiaperTrackerBottomSheetState
 
     // Validation: DateTime must be selected
     if (selectedDatetime == null) {
-      _showError(context.tr("please_complete_all_fields") ?? 
-          "Please complete all fields");
+      _showError(context.tr("please_complete_all_fields"));
       return;
     }
 
     // Validation: Future date check
     final now = DateTime.now();
     if (selectedDatetime!.isAfter(now)) {
-      _showError(context.tr("date_in_future") ?? 
-          "Date cannot be in the future");
+      _showError(context.tr("date_in_future"));
       return;
     }
 
     // Validation: Too old date check (1 year ago)
-    final oneYearAgo = now.subtract(const Duration(days: 365));
+    final oneYearAgo = earliestEntryDate(widget.existingActivity);
     if (selectedDatetime!.isBefore(oneYearAgo)) {
-      _showError(context.tr("date_too_old") ?? 
-          "Date cannot be more than 1 year ago");
+      _showError(context.tr("date_too_old"));
       return;
     }
 
@@ -401,9 +396,8 @@ class _CustomDiaperTrackerBottomSheetState
       });
 
       // BlocListener will handle closing the bottom sheet after state is emitted
-    } catch (e, stack) {
-      print(stack);
-      _showError('Error ${e.toString()}');
+    } catch (e) {
+      _showError(context.tr('save_failed'));
     }
   }
 

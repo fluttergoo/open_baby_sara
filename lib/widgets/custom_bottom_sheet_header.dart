@@ -19,36 +19,40 @@ class CustomSheetHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final style = Theme.of(context).textTheme.titleMedium?.copyWith(
+      color: Colors.deepPurple,
+      fontWeight: FontWeight.bold,
+      fontSize: 16.sp,
+    );
     return Container(
-      padding: EdgeInsets.symmetric(horizontal: 16.r, vertical: 12.r),
+      padding: EdgeInsets.symmetric(horizontal: 6.w, vertical: 6.h),
       decoration: BoxDecoration(
         color: backgroundColor,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
       ),
       child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-
         children: [
-          GestureDetector(
-            onTap: onBack,
-            child: Icon(Icons.arrow_back, color: Colors.deepPurple),
+          IconButton(
+            onPressed: onBack,
+            tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+            icon: const Icon(Icons.arrow_back, color: Colors.deepPurple),
           ),
-          Text(
-            title,
-            style: Theme.of(context).textTheme.titleMedium?.copyWith(
-              color: Colors.deepPurple,
-              fontWeight: FontWeight.bold,
-              fontSize: 16.sp,
+          Expanded(
+            child: Text(
+              title,
+              textAlign: TextAlign.center,
+              overflow: TextOverflow.ellipsis,
+              style: style,
             ),
           ),
           TextButton(
             onPressed: onSave,
+            style: TextButton.styleFrom(minimumSize: Size(64.w, 48)),
             child: Text(
               saveText,
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+              style: style?.copyWith(
                 color: Theme.of(context).primaryColor,
                 fontWeight: FontWeight.w900,
-                fontSize: 16.sp,
               ),
             ),
           ),

@@ -1,6 +1,7 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:open_baby_sara/core/utils/measurement_helper.dart';
 import 'package:open_baby_sara/data/models/activity_model.dart';
 import 'package:open_baby_sara/data/repositories/locator.dart';
 import 'package:open_baby_sara/data/services/firebase/analytics_service.dart';
@@ -149,7 +150,7 @@ class _CustomDoctorVisitTrackerBottomSheetState
           if (rootContext.mounted) {
             final message = state is ActivityAdded
                 ? context.tr('activity_was_added')
-                : (context.tr('activity_was_updated') ?? context.tr('activity_was_added'));
+                : (context.tr('activity_was_updated'));
             showCustomFlushbar(
               rootContext,
               context.tr('success'),
@@ -201,21 +202,19 @@ class _CustomDoctorVisitTrackerBottomSheetState
                             initialText: 'initialText',
                             initialDateTime: selectedDatetime,
                             maxDate: DateTime.now(), // Prevent future dates
-                            minDate: DateTime.now().subtract(const Duration(days: 365)), // 1 year ago limit
+                            minDate: earliestEntryDate(widget.existingActivity), // 1 year ago limit
                             onDateTimeSelected: (selected) {
                               // Future date check
                               final now = DateTime.now();
                               if (selected.isAfter(now)) {
-                                _showError(context.tr("date_in_future") ?? 
-                                    "Date cannot be in the future");
+                                _showError(context.tr("date_in_future"));
                                 return;
                               }
                               
                               // Too old date check (1 year ago)
-                              final oneYearAgo = now.subtract(const Duration(days: 365));
+                              final oneYearAgo = earliestEntryDate(widget.existingActivity);
                               if (selected.isBefore(oneYearAgo)) {
-                                _showError(context.tr("date_too_old") ?? 
-                                    "Date cannot be more than 1 year ago");
+                                _showError(context.tr("date_too_old"));
                                 return;
                               }
                               
@@ -392,24 +391,21 @@ class _CustomDoctorVisitTrackerBottomSheetState
   void onPressedSave() {
     // Validation: Reason and reaction must be selected
     if (selectedReason.isEmpty || selectedReaction.isEmpty) {
-      _showError(context.tr('please_fill_reason') ?? 
-          "Please select reason and reaction");
+      _showError(context.tr('please_fill_reason'));
       return;
     }
 
     // Validation: Date cannot be in the future
     final now = DateTime.now();
     if (selectedDatetime.isAfter(now)) {
-      _showError(context.tr("date_in_future") ?? 
-          "Date cannot be in the future");
+      _showError(context.tr("date_in_future"));
       return;
     }
 
     // Validation: Date cannot be more than 1 year ago
-    final oneYearAgo = now.subtract(const Duration(days: 365));
+    final oneYearAgo = earliestEntryDate(widget.existingActivity);
     if (selectedDatetime.isBefore(oneYearAgo)) {
-      _showError(context.tr("date_too_old") ?? 
-          "Date cannot be more than 1 year ago");
+      _showError(context.tr("date_too_old"));
       return;
     }
 
