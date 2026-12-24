@@ -2,606 +2,506 @@ import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
+import 'package:flutter_slidable/flutter_slidable.dart';
 import 'package:open_baby_sara/blocs/activity/activity_bloc.dart';
 import 'package:open_baby_sara/blocs/baby/baby_bloc.dart';
+import 'package:open_baby_sara/blocs/bottom_nav/bottom_nav_bloc.dart';
+import 'package:open_baby_sara/blocs/history/history_cubit.dart';
 import 'package:open_baby_sara/core/app_colors.dart';
-import 'package:open_baby_sara/core/constant/activity_constants.dart';
-import 'package:open_baby_sara/core/utils/helper_activities.dart';
+import 'package:open_baby_sara/core/utils/activity_summary.dart';
 import 'package:open_baby_sara/data/models/activity_model.dart';
 import 'package:open_baby_sara/data/models/baby_model.dart';
-import 'package:open_baby_sara/views/history/widgets/history_header_card.dart';
-import 'package:open_baby_sara/views/history/widgets/new_activity_card.dart';
-import 'package:open_baby_sara/widgets/bottom_sheets/custom_baby_firsts_tracker_bottom_sheet.dart';
-import 'package:open_baby_sara/widgets/bottom_sheets/custom_diaper_tracker_bottom_sheet.dart';
-import 'package:open_baby_sara/widgets/bottom_sheets/custom_doctor_visit_tracker_bottom_sheet.dart';
-import 'package:open_baby_sara/widgets/bottom_sheets/custom_feed_tracker_bottom_sheet.dart';
-import 'package:open_baby_sara/widgets/bottom_sheets/custom_fever_tracker_bottom_sheet.dart';
-import 'package:open_baby_sara/widgets/bottom_sheets/custom_growth_development_tracker_bottom_sheet.dart';
-import 'package:open_baby_sara/widgets/bottom_sheets/custom_medical_tracker_bottom_sheet.dart';
-import 'package:open_baby_sara/widgets/bottom_sheets/custom_pump_tracker_bottom_sheet.dart';
-import 'package:open_baby_sara/widgets/bottom_sheets/custom_sleep_tracker_bottom_sheet.dart';
-import 'package:open_baby_sara/widgets/bottom_sheets/custom_teething_tracker_bottom_sheet.dart';
-import 'package:open_baby_sara/widgets/bottom_sheets/custom_vaccination_tracker_bottom_sheet.dart';
-import 'package:open_baby_sara/widgets/custom_show_flush_bar.dart';
-import 'package:open_baby_sara/core/utils/shared_prefs_helper.dart';
+import 'package:open_baby_sara/data/repositories/activity_reposityory.dart';
+import 'package:open_baby_sara/data/repositories/locator.dart';
+import 'package:open_baby_sara/views/history/widgets/history_tile.dart';
+import 'package:open_baby_sara/widgets/app_ui.dart';
+import 'package:open_baby_sara/widgets/baby_profile_header.dart';
+import 'package:open_baby_sara/widgets/edit_activity_sheet.dart';
+import 'package:open_baby_sara/widgets/no_baby_view.dart';
 
-
-class HistoryPage extends StatefulWidget {
+class HistoryPage extends StatelessWidget {
   const HistoryPage({super.key});
 
   @override
-  State<HistoryPage> createState() => _HistoryPageState();
+  Widget build(BuildContext context) {
+    return BlocProvider(
+      create: (_) => HistoryCubit(getIt<ActivityRepository>()),
+      child: const _HistoryBody(),
+    );
+  }
 }
 
-class _HistoryPageState extends State<HistoryPage> {
-  List<BabyModel> babiesList = [];
+class _HistoryBody extends StatefulWidget {
+  const _HistoryBody();
 
-  DateTime? _lastStartDay;
-  DateTime? _lastEndDay;
-  String? _lastBabyID;
-  String? _lastActivityType;
-  String? _selectedFilterType;
-  String? _lastLoadedBabyID;
+  @override
+  State<_HistoryBody> createState() => _HistoryBodyState();
+}
 
-  static const List<_FilterChipData> _filterChips = [
-    _FilterChipData(labelKey: 'all', activityType: null),
-    _FilterChipData(labelKey: 'sleep', activityType: 'Sleep'),
-    _FilterChipData(labelKey: 'feed', activityType: 'Feed'),
-    _FilterChipData(labelKey: 'diaper', activityType: 'Diaper'),
-    _FilterChipData(labelKey: 'pump', activityType: 'Pump'),
-    _FilterChipData(labelKey: 'growth', activityType: 'Growth'),
-    _FilterChipData(labelKey: 'baby_firsts', activityType: 'Baby Firsts'),
-    _FilterChipData(labelKey: 'teething', activityType: 'Teething'),
-    _FilterChipData(labelKey: 'medication', activityType: 'Medication'),
-    _FilterChipData(labelKey: 'fever', activityType: 'Fever'),
-    _FilterChipData(labelKey: 'vaccination', activityType: 'Vaccination'),
-    _FilterChipData(labelKey: 'doctor_visit', activityType: 'Doctor Visit'),
-  ];
+class _HistoryBodyState extends State<_HistoryBody> {
+  List<BabyModel> _babies = [];
 
   @override
   void initState() {
     super.initState();
     final babyState = context.read<BabyBloc>().state;
     if (babyState is BabyLoaded) {
-      babiesList = babyState.babies;
+      _showBabies(babyState);
     } else {
       context.read<BabyBloc>().add(LoadBabies());
     }
   }
 
-  void _reloadList() {
-    if (_lastStartDay != null && _lastEndDay != null && _lastBabyID != null) {
-      context.read<ActivityBloc>().add(
-            LoadActivitiesByDateRange(
-              startDay: _lastStartDay!,
-              endDay: _lastEndDay!,
-              babyID: _lastBabyID!,
-              activityType: _lastActivityType,
-            ),
-          );
-    }
-  }
-
-  void _onFilterChipSelected(String? activityType) {
-    setState(() => _selectedFilterType = activityType);
-    if (_lastStartDay != null && _lastEndDay != null && _lastBabyID != null) {
-      context.read<ActivityBloc>().add(
-            LoadActivitiesByDateRange(
-              startDay: _lastStartDay!,
-              endDay: _lastEndDay!,
-              babyID: _lastBabyID!,
-              activityType: activityType,
-            ),
-          );
-      _lastActivityType = activityType;
-    }
-  }
-
-  String? _resolvebabyID(BuildContext context) {
-    final bState = context.read<BabyBloc>().state;
-    return bState is BabyLoaded ? bState.selectedBaby?.babyID : null;
-  }
-
-  void _handleFilterChanged(
-    BuildContext context,
-    DateTime start,
-    DateTime end,
-    String? babyID,
-  ) {
-    final id = babyID ?? _resolvebabyID(context);
-    if (id == null) return;
-    _lastStartDay = start;
-    _lastEndDay = end;
-    _lastBabyID = id;
-    _lastLoadedBabyID = id;
-    _lastActivityType = _selectedFilterType;
-    context.read<ActivityBloc>().add(
-          LoadActivitiesByDateRange(
-            startDay: start,
-            endDay: end,
-            babyID: id,
-            activityType: _selectedFilterType,
-          ),
-        );
-  }
-
-  Map<DateTime, List<ActivityModel>> _groupByDate(
-      List<ActivityModel> activities) {
-    final Map<DateTime, List<ActivityModel>> grouped = {};
-    for (final a in activities) {
-      final day = DateTime(
-        a.activityDateTime.year,
-        a.activityDateTime.month,
-        a.activityDateTime.day,
-      );
-      grouped.putIfAbsent(day, () => []).add(a);
-    }
-    return Map.fromEntries(
-      grouped.entries.toList()..sort((a, b) => b.key.compareTo(a.key)),
-    );
-  }
-
-  String _formatGroupDate(DateTime date) {
-    return DateFormat('d MMMM yyyy, EEEE', context.locale.toLanguageTag())
-        .format(date)
-        .toUpperCase();
+  void _showBabies(BabyLoaded state) {
+    _babies = state.babies;
+    final id = state.selectedBaby?.babyID;
+    if (id != null) context.read<HistoryCubit>().selectBaby(id);
   }
 
   @override
   Widget build(BuildContext context) {
-    return BlocListener<BabyBloc, BabyState>(
-      listenWhen: (_, current) => current is BabyLoaded,
-      listener: (context, state) async {
-        if (state is BabyLoaded) {
-          final savedID = await SharedPrefsHelper.getSelectedBabyID();
-          if (!context.mounted) return;
-          if (savedID != null) {
-            final alreadySelected = state.selectedBaby?.babyID == savedID;
-            if (!alreadySelected) {
-              final matched = state.babies.firstWhere(
-                (b) => b.babyID == savedID,
-                orElse: () => state.babies.first,
-              );
-              // SelectBaby will emit another BabyLoaded which HistoryHeaderCard
-              // BlocListener will catch and re-trigger filter
-              context.read<BabyBloc>().add(SelectBaby(selectBabyModel: matched));
-              return;
-            }
-          }
-          // First-time data load: no data loaded yet for this baby
-          final currentBabyID = state.selectedBaby?.babyID;
-          if (currentBabyID != null && _lastLoadedBabyID == null) {
-            _lastLoadedBabyID = currentBabyID;
-            if (_lastStartDay != null && _lastEndDay != null) {
-              _handleFilterChanged(context, _lastStartDay!, _lastEndDay!, currentBabyID);
-            } else {
-              final now = DateTime.now();
-              _handleFilterChanged(
-                context,
-                DateTime(now.year, now.month, now.day),
-                DateTime(now.year, now.month, now.day, 23, 59, 59),
-                currentBabyID,
-              );
-            }
-          }
-        }
-      },
+    return MultiBlocListener(
+      listeners: [
+        BlocListener<BabyBloc, BabyState>(
+          listenWhen: (_, state) => state is BabyLoaded,
+          listener:
+              (context, state) =>
+                  setState(() => _showBabies(state as BabyLoaded)),
+        ),
+        BlocListener<ActivityBloc, ActivityState>(
+          listenWhen:
+              (_, state) => state is ActivityUpdated || state is ActivityAdded,
+          listener: (context, _) => context.read<HistoryCubit>().reload(),
+        ),
+      ],
       child: BlocBuilder<BabyBloc, BabyState>(
-        buildWhen: (prev, curr) {
-          if (curr is BabyImagePathLoaded) return false;
-          if (prev is BabyLoaded && curr is BabyLoaded) {
-            return prev.babies.length != curr.babies.length ||
-                prev.selectedBaby?.babyID != curr.selectedBaby?.babyID;
-          }
-          return prev.runtimeType != curr.runtimeType;
-        },
-        builder: (context, state) {
-          if (state is BabyLoaded) babiesList = state.babies;
-
-          if (state is BabyLoading) {
-            return const Scaffold(
-              body: Center(child: CircularProgressIndicator()),
+        builder: (context, babyState) {
+          if (_babies.isEmpty) {
+            return Scaffold(
+              backgroundColor: Colors.transparent,
+              body: switch (babyState) {
+                BabyLoaded() => const NoBabyView(),
+                BabyFailure() => LoadErrorView(
+                  onRetry: () => context.read<BabyBloc>().add(LoadBabies()),
+                ),
+                _ => const Center(child: CircularProgressIndicator()),
+              },
             );
           }
-
           return Scaffold(
-            // White so the status bar area matches the header card
-            backgroundColor: Colors.white,
-            body: Column(
-              children: [
-                // ── Header sits under SafeArea (white background) ──────
-                SafeArea(
-                  bottom: false,
-                  child: HistoryHeaderCard(
-                    babiesList: babiesList,
-                    onFilterChanged: (start, end, _, babyID) =>
-                        _handleFilterChanged(context, start, end, babyID),
+            backgroundColor: Colors.transparent,
+            body: SafeArea(
+              bottom: false,
+              child: Column(
+                children: [
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(12.w, 6.h, 12.w, 4.h),
+                    child: BabyProfileHeader(babiesList: _babies),
                   ),
-                ),
-
-                // ── Everything below: lavender background ──────────────
-                Expanded(
-                  child: ColoredBox(
-                    color: AppColors.historyBackground,
+                  const _RangeSelector(),
+                  const Expanded(
                     child: Column(
                       children: [
-                        // Filter chips — natural height, no SizedBox constraint
-                        Padding(
-                          padding: EdgeInsets.only(top: 10.h, bottom: 4.h),
-                          child: SingleChildScrollView(
-                            scrollDirection: Axis.horizontal,
-                            padding:
-                                EdgeInsets.symmetric(horizontal: 20.w),
-                            child: Row(
-                              children: _filterChips.map((chip) {
-                                final isSelected =
-                                    _selectedFilterType == chip.activityType;
-                                return Padding(
-                                  padding: EdgeInsets.only(right: 8.w),
-                                  child: GestureDetector(
-                                    onTap: () => _onFilterChipSelected(
-                                        chip.activityType),
-                                    child: AnimatedContainer(
-                                      duration:
-                                          const Duration(milliseconds: 200),
-                                      padding: EdgeInsets.symmetric(
-                                        horizontal: 14.w,
-                                        vertical: 8.h,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: isSelected
-                                            ? AppColors.historyPink
-                                            : Colors.white,
-                                        borderRadius:
-                                            BorderRadius.circular(20.r),
-                                        boxShadow: [
-                                          BoxShadow(
-                                            color: isSelected
-                                                ? AppColors.historyPink
-                                                    .withValues(alpha: 0.3)
-                                                : Colors.black
-                                                    .withValues(alpha: 0.04),
-                                            blurRadius: isSelected ? 6 : 4,
-                                            offset: const Offset(0, 2),
-                                          ),
-                                        ],
-                                      ),
-                                      child: Text(
-                                        context.tr(chip.labelKey),
-                                        style: TextStyle(
-                                          color: isSelected
-                                              ? Colors.white
-                                              : Colors.grey[600],
-                                          fontWeight: isSelected
-                                              ? FontWeight.w700
-                                              : FontWeight.w500,
-                                          fontSize: 12.sp,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                );
-                              }).toList(),
-                            ),
-                          ),
-                        ),
-
-                        // Activity list
-                        Expanded(
-                          child: BlocListener<ActivityBloc, ActivityState>(
-                            listenWhen: (_, current) =>
-                                current is ActivityDeleted ||
-                                current is ActivityUpdated,
-                            listener: (context, state) {
-                              if (state is ActivityDeleted) {
-                                showCustomFlushbar(
-                                  context,
-                                  context.tr('activity_deleted'),
-                                  context.tr('activity_deleted_body'),
-                                  Icons.delete_forever_outlined,
-                                );
-                                _reloadList();
-                              } else if (state is ActivityUpdated) {
-                                _reloadList();
-                              }
-                            },
-                            child: BlocBuilder<ActivityBloc, ActivityState>(
-                              builder: (context, actState) {
-                                if (actState is ActivityLoading) {
-                                  return const Center(
-                                    child: CircularProgressIndicator(),
-                                  );
-                                }
-
-                                if (actState is ActivityByDateRangeLoaded) {
-                                  final activities = actState.activities;
-                                  if (activities.isEmpty) {
-                                    return _EmptyState(
-                                      hasFilter:
-                                          _selectedFilterType != null,
-                                    );
-                                  }
-
-                                  final grouped = _groupByDate(activities);
-                                  final dates = grouped.keys.toList();
-                                  final showSeparator = dates.length > 1;
-
-                                  return ListView.builder(
-                                    padding: EdgeInsets.fromLTRB(
-                                        20.w, 4.h, 20.w, 100.h),
-                                    itemCount: dates.length,
-                                    itemBuilder: (context, i) {
-                                      final date = dates[i];
-                                      final dayActivities = grouped[date]!;
-                                      return Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          if (showSeparator)
-                                            _DateSeparator(
-                                              label: _formatGroupDate(date),
-                                            ),
-                                          ...dayActivities.map((activity) {
-                                            final iconKey =
-                                                activityIconMap[activity
-                                                        .activityType] ??
-                                                    'default';
-                                            final summary =
-                                                getActivitySummary(
-                                                    activity, context);
-                                            return NewActivityCard(
-                                              activity: activity,
-                                              summary: summary,
-                                              iconPath:
-                                                  'assets/icons/$iconKey.png',
-                                              onDelete: () {
-                                                context
-                                                    .read<ActivityBloc>()
-                                                    .add(DeleteActivity(
-                                                      babyID: activity.babyID,
-                                                      activityID:
-                                                          activity.activityID,
-                                                    ));
-                                              },
-                                              onEdit: () =>
-                                                  _updateActivity(activity),
-                                            );
-                                          }),
-                                        ],
-                                      );
-                                    },
-                                  );
-                                }
-
-                                if (actState is ActivityError) {
-                                  return Center(
-                                      child: Text(actState.message));
-                                }
-
-                                return _EmptyState(
-                                  hasFilter: _selectedFilterType != null,
-                                );
-                              },
-                            ),
-                          ),
-                        ),
+                        _TypeFilter(),
+                        Expanded(child: _HistoryList()),
                       ],
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           );
         },
       ),
     );
   }
+}
 
-  void _updateActivity(ActivityModel activityModel) {
-    final activityType = activityModel.activityType;
-    final babyID = activityModel.babyID;
-    final firstName = activityModel.createdBy;
+class _RangeSelector extends StatelessWidget {
+  const _RangeSelector();
 
-    if (activityType == ActivityType.babyFirsts.name) {
-      showModalBottomSheet(
-        isScrollControlled: true,
-        context: context,
-        builder: (_) => CustomBabyFirstsTrackerBottomSheet(
-          babyID: babyID,
-          firstName: firstName,
-          isEdit: true,
-          existingActivity: activityModel,
-        ),
-      );
-    } else if (activityType == ActivityType.bottleFeed.name ||
-        activityType == ActivityType.breastFeed.name ||
-        activityType == ActivityType.solids.name) {
-      showModalBottomSheet(
-        isScrollControlled: true,
-        context: context,
-        builder: (_) => CustomFeedTrackerBottomSheet(
-          babyID: babyID,
-          firstName: firstName,
-          isEdit: true,
-          existingActivity: activityModel,
-        ),
-      );
-    } else if (activityType == ActivityType.doctorVisit.name) {
-      showModalBottomSheet(
-        isScrollControlled: true,
-        context: context,
-        builder: (_) => CustomDoctorVisitTrackerBottomSheet(
-          babyID: babyID,
-          firstName: firstName,
-          isEdit: true,
-          existingActivity: activityModel,
-        ),
-      );
-    } else if (activityType == ActivityType.vaccination.name) {
-      showModalBottomSheet(
-        isScrollControlled: true,
-        context: context,
-        builder: (_) => CustomVaccinationTrackerBottomSheet(
-          babyID: babyID,
-          firstName: firstName,
-          isEdit: true,
-          existingActivity: activityModel,
-        ),
-      );
-    } else if (activityType == ActivityType.fever.name) {
-      showModalBottomSheet(
-        isScrollControlled: true,
-        context: context,
-        builder: (_) => CustomFeverTrackerBottomSheet(
-          babyID: babyID,
-          firstName: firstName,
-          isEdit: true,
-          existingActivity: activityModel,
-        ),
-      );
-    } else if (activityType == ActivityType.medication.name) {
-      showModalBottomSheet(
-        isScrollControlled: true,
-        context: context,
-        builder: (_) => CustomMedicalTrackerBottomSheet(
-          babyID: babyID,
-          firstName: firstName,
-          isEdit: true,
-          existingActivity: activityModel,
-        ),
-      );
-    } else if (activityType == ActivityType.teething.name) {
-      showModalBottomSheet(
-        isScrollControlled: true,
-        context: context,
-        builder: (_) => CustomTeethingTrackerBottomSheet(
-          babyID: babyID,
-          firstName: firstName,
-          isEdit: true,
-          existingActivity: activityModel,
-        ),
-      );
-    } else if (activityType == ActivityType.growth.name) {
-      showModalBottomSheet(
-        isScrollControlled: true,
-        context: context,
-        builder: (_) => CustomGrowthDevelopmentTrackerBottomSheet(
-          babyID: babyID,
-          firstName: firstName,
-          isEdit: true,
-          existingActivity: activityModel,
-        ),
-      );
-    } else if (activityType == ActivityType.diaper.name) {
-      showModalBottomSheet(
-        isScrollControlled: true,
-        context: context,
-        builder: (_) => CustomDiaperTrackerBottomSheet(
-          babyID: babyID,
-          firstName: firstName,
-          isEdit: true,
-          existingActivity: activityModel,
-        ),
-      );
-    } else if (activityType == ActivityType.pumpTotal.name ||
-        activityType == ActivityType.pumpLeftRight.name) {
-      showModalBottomSheet(
-        isScrollControlled: true,
-        context: context,
-        builder: (_) => CustomPumpTrackerBottomSheet(
-          babyID: babyID,
-          firstName: firstName,
-          isEdit: true,
-          existingActivity: activityModel,
-        ),
-      );
-    } else if (activityType == ActivityType.sleep.name) {
-      showModalBottomSheet(
-        isScrollControlled: true,
-        context: context,
-        builder: (_) => CustomSleepTrackerBottomSheet(
-          babyID: babyID,
-          firstName: firstName,
-          isEdit: true,
-          existingActivity: activityModel,
-        ),
-      );
-    } else {
-      showDialog(
-        context: context,
-        builder: (_) => const AlertDialog(
-          title: Text('Unsupported'),
-          content: Text('Editing this activity is not supported yet.'),
-        ),
-      );
+  Future<void> _pickDates(BuildContext context) async {
+    final cubit = context.read<HistoryCubit>();
+    final now = DateTime.now();
+    final (start, end) = cubit.state.days(now);
+    final picked = await showDateRangePicker(
+      context: context,
+      firstDate: DateTime(now.year - 6),
+      lastDate: now,
+      initialDateRange: DateTimeRange(start: start, end: end),
+      builder:
+          (context, child) => Theme(
+            // The app theme makes scaffolds transparent.
+            data: Theme.of(
+              context,
+            ).copyWith(scaffoldBackgroundColor: Colors.white),
+            child: child!,
+          ),
+    );
+    if (picked != null) {
+      await cubit.selectCustomRange(picked.start, picked.end);
     }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = context.watch<HistoryCubit>().state;
+    final locale = context.locale.toLanguageTag();
+    final (start, end) = state.days(DateTime.now());
+
+    String label(HistoryRange range) => switch (range) {
+      HistoryRange.today => context.tr('today'),
+      HistoryRange.week => context.tr('last_7_days'),
+      HistoryRange.month => context.tr('last_30_days'),
+      HistoryRange.custom =>
+        state.range == HistoryRange.custom
+            ? DateUtils.isSameDay(start, end)
+                ? DateFormat.MMMd(locale).format(start)
+                : '${DateFormat.MMMd(locale).format(start)} – ${DateFormat.MMMd(locale).format(end)}'
+            : context.tr('custom'),
+    };
+
+    return SizedBox(
+      height: 48.h,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        padding: EdgeInsets.symmetric(horizontal: 16.w),
+        children: [
+          for (final range in HistoryRange.values)
+            _Pill(
+              label: label(range),
+              icon:
+                  range == HistoryRange.custom
+                      ? Icon(
+                        Icons.calendar_month_rounded,
+                        size: 16.sp,
+                        color:
+                            state.range == range
+                                ? Colors.white
+                                : AppColors.inkMuted,
+                      )
+                      : null,
+              selected: state.range == range,
+              selectedColor: AppColors.accent,
+              onTap:
+                  range == HistoryRange.custom
+                      ? () => _pickDates(context)
+                      : () => context.read<HistoryCubit>().selectRange(range),
+            ),
+        ],
+      ),
+    );
   }
 }
 
-class _DateSeparator extends StatelessWidget {
+class _TypeFilter extends StatelessWidget {
+  const _TypeFilter();
+
+  static const _types = [
+    (null, 'all', null),
+    ('Feed', 'feed', 'feed'),
+    ('Sleep', 'sleep', 'sleep'),
+    ('Diaper', 'diaper', 'diaper'),
+    ('Pump', 'pump', 'pump'),
+    ('Medication', 'medication', 'medication'),
+    ('Fever', 'fever', 'fever'),
+    ('Growth', 'growth', 'growth'),
+    ('Doctor Visit', 'doctor_visit', 'doctorVisit'),
+    ('Vaccination', 'vaccination', 'vaccination'),
+    ('Teething', 'teething', 'teething'),
+    ('Baby Firsts', 'baby_firsts', 'babyFirsts'),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final selected = context.select((HistoryCubit c) => c.state.filter);
+    return SizedBox(
+      height: 52.h,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 2.h),
+        children: [
+          for (final (filter, labelKey, icon) in _types)
+            _Pill(
+              label: context.tr(labelKey),
+              icon:
+                  icon == null
+                      ? null
+                      : Image.asset(
+                        'assets/icons/$icon.png',
+                        height: 20.sp,
+                        excludeFromSemantics: true,
+                      ),
+              selected: selected == filter,
+              selectedColor: AppColors.ink,
+              onTap: () => context.read<HistoryCubit>().selectFilter(filter),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Pill extends StatelessWidget {
   final String label;
-  const _DateSeparator({required this.label});
+  final Widget? icon;
+  final bool selected;
+  final Color selectedColor;
+  final VoidCallback onTap;
+
+  const _Pill({
+    required this.label,
+    this.icon,
+    required this.selected,
+    required this.selectedColor,
+    required this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: EdgeInsets.symmetric(vertical: 12.h),
-      child: Row(
-        children: [
-          Expanded(child: Divider(color: Colors.grey[350], thickness: 1)),
-          SizedBox(width: 10.w),
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 10.sp,
-              color: Colors.grey[500],
-              fontWeight: FontWeight.w600,
-              letterSpacing: 0.5,
+      padding: EdgeInsets.only(right: 8.w),
+      child: Center(
+        child: Semantics(
+          button: true,
+          selected: selected,
+          child: Material(
+            color: selected ? selectedColor : Colors.white,
+            shape: StadiumBorder(
+              side: BorderSide(
+                color: selected ? selectedColor : AppColors.historyChipBg,
+              ),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: onTap,
+              child: Container(
+                constraints: BoxConstraints(minHeight: 40.h, minWidth: 48.w),
+                padding: EdgeInsets.symmetric(horizontal: 14.w),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    if (icon != null) ...[icon!, SizedBox(width: 6.w)],
+                    Text(
+                      label,
+                      style: AppText.itemTitle(context).copyWith(
+                        fontSize: 13.sp,
+                        color: selected ? Colors.white : AppColors.ink,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ),
           ),
-          SizedBox(width: 10.w),
-          Expanded(child: Divider(color: Colors.grey[350], thickness: 1)),
-        ],
+        ),
       ),
     );
   }
 }
 
-class _EmptyState extends StatelessWidget {
-  final bool hasFilter;
+class _HistoryList extends StatelessWidget {
+  const _HistoryList();
 
-  const _EmptyState({this.hasFilter = false});
+  Future<void> _refresh(BuildContext context) async {
+    final synced = await context.read<HistoryCubit>().sync();
+    if (!synced && context.mounted) {
+      showAppSnack(context, context.tr('load_error_body'), isError: true);
+    }
+  }
+
+  Future<void> _delete(BuildContext context, ActivityModel activity) async {
+    final cubit = context.read<HistoryCubit>();
+    await cubit.delete(activity);
+    if (!context.mounted) return;
+    showAppSnack(
+      context,
+      context.tr('activity_deleted'),
+      action: SnackBarAction(
+        label: context.tr('undo'),
+        textColor: AppColors.pumpColor,
+        onPressed: () => cubit.undoDelete(activity),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
-    final emoji = hasFilter ? '🔍' : '🌸';
-    final message = hasFilter
-        ? context.tr('no_activities_with_filter')
-        : context.tr('no_activities_date_range');
+    final state = context.watch<HistoryCubit>().state;
+    switch (state.status) {
+      case HistoryStatus.loading:
+        return const Center(child: CircularProgressIndicator());
+      case HistoryStatus.failed:
+        return LoadErrorView(
+          onRetry: () => context.read<HistoryCubit>().reload(),
+        );
+      case HistoryStatus.loaded:
+        break;
+    }
 
-    return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Text(emoji, style: TextStyle(fontSize: 48.sp)),
-          SizedBox(height: 16.h),
-          Text(
-            message,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 16.sp,
-              color: Colors.grey[500],
-              fontWeight: FontWeight.w600,
+    final days = <DateTime, List<ActivityModel>>{};
+    for (final a in state.activities) {
+      days
+          .putIfAbsent(DateUtils.dateOnly(a.activityDateTime), () => [])
+          .add(a);
+    }
+
+    return RefreshIndicator(
+      onRefresh: () => _refresh(context),
+      child:
+          days.isEmpty
+              ? _EmptyHistory(state: state)
+              : SlidableAutoCloseBehavior(
+                child: ListView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: EdgeInsets.fromLTRB(16.w, 0, 16.w, 32.h),
+                  children: [
+                    for (final MapEntry(key: day, value: activities)
+                        in days.entries) ...[
+                      _DayHeader(
+                        day: day,
+                        totals:
+                            state.filter == null
+                                ? DayTotals.of(activities)
+                                : null,
+                      ),
+                      AppCard(
+                        children: [
+                          for (final a in activities)
+                            HistoryTile(
+                              key: ValueKey(a.activityID),
+                              activity: a,
+                              onEdit: () => showEditActivitySheet(context, a),
+                              onDelete: () => _delete(context, a),
+                            ),
+                        ],
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+    );
+  }
+}
+
+class _EmptyHistory extends StatelessWidget {
+  final HistoryState state;
+
+  const _EmptyHistory({required this.state});
+
+  @override
+  Widget build(BuildContext context) {
+    final filtered = state.filter != null;
+    return LayoutBuilder(
+      builder:
+          (context, constraints) => SingleChildScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: constraints.maxHeight),
+              child: MessageView(
+                icon: Icons.event_note_rounded,
+                title: context.tr(
+                  filtered
+                      ? 'no_activities_with_filter'
+                      : 'no_activities_date_range',
+                ),
+                actionLabel: context.tr(
+                  filtered ? 'all_activities' : 'track_new_activity',
+                ),
+                onAction:
+                    filtered
+                        ? () => context.read<HistoryCubit>().selectFilter(null)
+                        : () =>
+                            context.read<BottomNavBloc>().add(
+                              NavItemSelected(2),
+                            ),
+              ),
             ),
           ),
+    );
+  }
+}
+
+class _DayHeader extends StatelessWidget {
+  final DateTime day;
+  final DayTotals? totals;
+
+  const _DayHeader({required this.day, this.totals});
+
+  @override
+  Widget build(BuildContext context) {
+    final t = totals;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(4.w, 14.h, 4.w, 8.h),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Semantics(
+            header: true,
+            child: Text(
+              formatDay(context, day),
+              style: AppText.itemTitle(context).copyWith(fontSize: 18.sp),
+            ),
+          ),
+          if (t != null && (t.feeds > 0 || t.diapers > 0 || t.sleep > Duration.zero))
+            Padding(
+              padding: EdgeInsets.only(top: 4.h),
+              child: Wrap(
+                spacing: 14.w,
+                runSpacing: 4.h,
+                children: [
+                  if (t.feeds > 0)
+                    _Total(
+                      icon: 'feed',
+                      label: context.tr('feed'),
+                      value: [
+                        '${t.feeds}×',
+                        if (t.feedVolume > 0)
+                          '${NumberFormat(t.feedUnit.toLowerCase() == 'oz' ? '0.#' : '0', context.locale.toLanguageTag()).format(t.feedVolume)} ${t.feedUnit}',
+                      ].join(' · '),
+                    ),
+                  if (t.sleep > Duration.zero)
+                    _Total(
+                      icon: 'sleep',
+                      label: context.tr('sleep'),
+                      value: formatHoursMinutes(context, t.sleep),
+                    ),
+                  if (t.diapers > 0)
+                    _Total(
+                      icon: 'diaper',
+                      label: context.tr('diaper'),
+                      value: '${t.diapers}×',
+                    ),
+                ],
+              ),
+            ),
         ],
       ),
     );
   }
 }
 
-class _FilterChipData {
-  final String labelKey;
-  final String? activityType;
-  const _FilterChipData({required this.labelKey, required this.activityType});
+class _Total extends StatelessWidget {
+  final String icon;
+  final String label;
+  final String value;
+
+  const _Total({required this.icon, required this.label, required this.value});
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Image.asset(
+          'assets/icons/$icon.png',
+          height: 18.sp,
+          semanticLabel: label,
+        ),
+        SizedBox(width: 5.w),
+        Text(value, style: AppText.body(context)),
+      ],
+    );
+  }
 }

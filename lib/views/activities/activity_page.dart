@@ -12,11 +12,7 @@ import 'package:open_baby_sara/blocs/all_timer/sleep_timer/sleep_timer_bloc.dart
 import 'package:open_baby_sara/blocs/auth/auth_bloc.dart';
 import 'package:open_baby_sara/blocs/baby/baby_bloc.dart';
 import 'package:open_baby_sara/core/app_colors.dart';
-import 'package:open_baby_sara/core/utils/shared_prefs_helper.dart';
 import 'package:open_baby_sara/data/models/activity_model.dart';
-import 'package:open_baby_sara/data/models/baby_model.dart';
-import 'package:open_baby_sara/data/repositories/locator.dart';
-import 'package:open_baby_sara/data/services/firebase/update_service.dart';
 import 'package:open_baby_sara/widgets/bottom_sheets/custom_baby_firsts_tracker_bottom_sheet.dart';
 import 'package:open_baby_sara/widgets/bottom_sheets/custom_diaper_tracker_bottom_sheet.dart';
 import 'package:open_baby_sara/widgets/bottom_sheets/custom_doctor_visit_tracker_bottom_sheet.dart';
@@ -27,13 +23,14 @@ import 'package:open_baby_sara/widgets/bottom_sheets/custom_medical_tracker_bott
 import 'package:open_baby_sara/widgets/bottom_sheets/custom_sleep_tracker_bottom_sheet.dart';
 import 'package:open_baby_sara/widgets/bottom_sheets/custom_teething_tracker_bottom_sheet.dart';
 import 'package:open_baby_sara/widgets/bottom_sheets/custom_vaccination_tracker_bottom_sheet.dart';
+import 'package:open_baby_sara/widgets/app_ui.dart';
 import 'package:open_baby_sara/widgets/baby_profile_header.dart';
+import 'package:open_baby_sara/widgets/no_baby_view.dart';
 import 'package:open_baby_sara/widgets/custom_card.dart';
 import 'package:open_baby_sara/widgets/bottom_sheets/custom_pump_tracker_bottom_sheet.dart';
 import 'package:open_baby_sara/widgets/custom_today_summary_card.dart';
 import 'package:open_baby_sara/widgets/customize_growth_card.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 class ActivityPage extends StatefulWidget {
   const ActivityPage({super.key});
@@ -54,238 +51,175 @@ class _ActivityPageState extends State<ActivityPage> {
   @override
   Widget build(BuildContext context) {
     return BlocSelector<AuthBloc, AuthState, String?>(
-      selector: (state) => state is Authenticated ? state.userModel.firstName : null,
+      selector:
+          (state) => state is Authenticated ? state.userModel.firstName : null,
       builder: (context, firstName) {
-        return BlocListener<BabyBloc, BabyState>(
-          listenWhen: (previous, current) => 
-              previous is! BabyLoaded && current is BabyLoaded,
-          listener: (context, state) async {
-            if (state is BabyLoaded) {
-              final savedID = await SharedPrefsHelper.getSelectedBabyID();
-              if (savedID != null) {
-                final alreadySelected = state.selectedBaby?.babyID == savedID;
-                if (!alreadySelected) {
-                  final matched = state.babies.firstWhere(
-                    (b) => b.babyID == savedID,
-                    orElse: () => state.babies.first,
-                  );
-                  context.read<BabyBloc>().add(
-                    SelectBaby(selectBabyModel: matched),
-                  );
-                }
-              }
+        return BlocBuilder<BabyBloc, BabyState>(
+          buildWhen: (previous, current) {
+            if (current is BabyImagePathLoaded) return false;
+            if (previous is BabyLoaded && current is BabyLoaded) {
+              return previous.babies.length != current.babies.length ||
+                  previous.selectedBaby?.babyID !=
+                      current.selectedBaby?.babyID ||
+                  previous.imagePath != current.imagePath;
             }
+            return previous.runtimeType != current.runtimeType;
           },
-          child: BlocBuilder<BabyBloc, BabyState>(
-            buildWhen: (previous, current) {
-              if (current is BabyImagePathLoaded) return false;
-              if (previous is BabyLoaded && current is BabyLoaded) {
-                return previous.babies.length != current.babies.length ||
-                    previous.selectedBaby?.babyID != current.selectedBaby?.babyID ||
-                    previous.imagePath != current.imagePath;
-              }
-              return previous.runtimeType != current.runtimeType;
-            },
-            builder: (context, babyState) {
-              if (babyState is BabyLoading) {
-                return const Scaffold(
-                  body: Center(child: CircularProgressIndicator()),
-                );
-              }
-              
-              if (babyState is! BabyLoaded) {
-                return const Scaffold(
-                  body: Center(child: CircularProgressIndicator()),
-                );
-              }
-
-              final babiesList = babyState.babies;
-              final selectedBaby = babyState.selectedBaby;
-              
-              if (selectedBaby == null) {
-                return const Scaffold(
-                  body: Center(child: CircularProgressIndicator()),
-                );
-              }
-
+          builder: (context, babyState) {
+            if (babyState is BabyFailure) {
               return Scaffold(
-                        resizeToAvoidBottomInset: true,
-                        body: SafeArea(
-                          child: Padding(
-                            padding: EdgeInsets.symmetric(
-                              horizontal: 24.w,
-                              vertical: 8.h,
-                            ),
-                            child: SingleChildScrollView(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  ///
-                                  /// Avatar Image, Age, 3 dots.
-                                  ///
-                                  BabyProfileHeader(babiesList: babiesList),
+                backgroundColor: Colors.white,
+                body: LoadErrorView(
+                  onRetry: () => context.read<BabyBloc>().add(LoadBabies()),
+                ),
+              );
+            }
+            if (babyState is! BabyLoaded) {
+              return const Scaffold(
+                body: Center(child: CircularProgressIndicator()),
+              );
+            }
 
-                                  SizedBox(height: 12.h),
+            final babiesList = babyState.babies;
+            final selectedBaby = babyState.selectedBaby;
 
-                                  ///
-                                  /// Today Summary
-                                  ///
-                                  SizedBox(
-                                    width: double.infinity,
-                                    child: CustomTodaySummaryCard(
-                                      colorSummaryTitle:
-                                          AppColors.summaryHeader,
-                                      colorSummaryBody: AppColors.summaryBody,
-                                      title: 'title',
-                                      babyID: selectedBaby.babyID,
-                                      firstName: selectedBaby.firstName,
-                                    ),
-                                  ),
+            if (selectedBaby == null) {
+              return const Scaffold(
+                backgroundColor: Colors.white,
+                body: NoBabyView(),
+              );
+            }
 
-                                  SizedBox(height: 10.h),
+            return Scaffold(
+              resizeToAvoidBottomInset: true,
+              body: SafeArea(
+                child: Padding(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: 24.w,
+                    vertical: 8.h,
+                  ),
+                  child: SingleChildScrollView(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        ///
+                        /// Avatar Image, Age, 3 dots.
+                        ///
+                        BabyProfileHeader(babiesList: babiesList),
 
-                                  Align(
-                                    alignment: Alignment.center,
-                                    child: Text(
-                                      context.tr("track_new_activity"),
-                                      style: Theme.of(
-                                        context,
-                                      ).textTheme.titleMedium?.copyWith(
-                                        fontWeight: FontWeight.w900,
-                                      ),
-                                    ),
-                                  ),
+                        SizedBox(height: 12.h),
 
-                                  SizedBox(height: 10.h),
-
-                                  ///
-                                  /// Track New Activity
-                                  ///
-                                  _ActivityGrid(
-                                    selectedBabyID: selectedBaby.babyID,
-                                    firstName: firstName ?? '',
-                                  ),
-
-                                  SizedBox(height: 10.h),
-
-                                  Align(
-                                    alignment: Alignment.center,
-                                    child: Text(
-                                      context.tr('growth_development'),
-                                      style: Theme.of(
-                                        context,
-                                      ).textTheme.titleMedium?.copyWith(
-                                        fontWeight: FontWeight.w900,
-                                      ),
-                                    ),
-                                  ),
-
-                                  SizedBox(height: 10.h),
-
-                                  ///
-                                  /// Growth and Development
-                                  ///
-                                  SizedBox(
-                                    width: double.infinity,
-                                    height: 88.h,
-                                    child: CustomizeGrowthCard(
-                                      color: AppColors.growthColor,
-                                      title: 'Weight',
-                                      babyID: selectedBaby.babyID,
-                                      firstName: firstName ?? '',
-                                      imgUrl: 'assets/images/growth_icon.png',
-                                      voidCallback: () {
-                                        showModalBottomSheet(
-                                          context: context,
-                                          isScrollControlled: true,
-                                          shape: RoundedRectangleBorder(
-                                            borderRadius: BorderRadius.vertical(
-                                              top: Radius.circular(20.r),
-                                            ),
-                                          ),
-                                          builder: (context) =>
-                                              CustomGrowthDevelopmentTrackerBottomSheet(
-                                            babyID: selectedBaby.babyID,
-                                            firstName: firstName ?? '',
-                                          ),
-                                        );
-                                      },
-                                    ),
-                                  ),
-
-                                  SizedBox(height: 6.h),
-
-                                  _GrowthDevelopmentGrid(
-                                    selectedBabyID: selectedBaby.babyID,
-                                    firstName: firstName ?? '',
-                                  ),
-                                  SizedBox(height: 10.h),
-
-                                  Align(
-                                    alignment: Alignment.center,
-                                    child: Text(
-                                      context.tr('health'),
-                                      style: Theme.of(
-                                        context,
-                                      ).textTheme.titleMedium?.copyWith(
-                                        fontWeight: FontWeight.w900,
-                                      ),
-                                    ),
-                                  ),
-
-                                  _HealthGrid(
-                                    selectedBabyID: selectedBaby.babyID,
-                                    firstName: firstName ?? '',
-                                  ),
-                                ],
-                              ),
-                            ),
+                        ///
+                        /// Today Summary
+                        ///
+                        SizedBox(
+                          width: double.infinity,
+                          child: CustomTodaySummaryCard(
+                            colorSummaryTitle: AppColors.summaryHeader,
+                            colorSummaryBody: AppColors.summaryBody,
+                            title: 'title',
+                            babyID: selectedBaby.babyID,
+                            firstName: selectedBaby.firstName,
                           ),
                         ),
-                      );
-            },
-          ),
+
+                        SizedBox(height: 10.h),
+
+                        Align(
+                          alignment: Alignment.center,
+                          child: Text(
+                            context.tr("track_new_activity"),
+                            style: Theme.of(context).textTheme.titleMedium
+                                ?.copyWith(fontWeight: FontWeight.w900),
+                          ),
+                        ),
+
+                        SizedBox(height: 10.h),
+
+                        ///
+                        /// Track New Activity
+                        ///
+                        _ActivityGrid(
+                          selectedBabyID: selectedBaby.babyID,
+                          firstName: firstName ?? '',
+                        ),
+
+                        SizedBox(height: 10.h),
+
+                        Align(
+                          alignment: Alignment.center,
+                          child: Text(
+                            context.tr('growth_development'),
+                            style: Theme.of(context).textTheme.titleMedium
+                                ?.copyWith(fontWeight: FontWeight.w900),
+                          ),
+                        ),
+
+                        SizedBox(height: 10.h),
+
+                        ///
+                        /// Growth and Development
+                        ///
+                        SizedBox(
+                          width: double.infinity,
+                          height: 88.h,
+                          child: CustomizeGrowthCard(
+                            color: AppColors.growthColor,
+                            title: 'Weight',
+                            babyID: selectedBaby.babyID,
+                            firstName: firstName ?? '',
+                            imgUrl: 'assets/images/growth_icon.png',
+                            voidCallback: () {
+                              showModalBottomSheet(
+                                context: context,
+                                isScrollControlled: true,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.vertical(
+                                    top: Radius.circular(20.r),
+                                  ),
+                                ),
+                                builder:
+                                    (context) =>
+                                        CustomGrowthDevelopmentTrackerBottomSheet(
+                                          babyID: selectedBaby.babyID,
+                                          firstName: firstName ?? '',
+                                        ),
+                              );
+                            },
+                          ),
+                        ),
+
+                        SizedBox(height: 6.h),
+
+                        _GrowthDevelopmentGrid(
+                          selectedBabyID: selectedBaby.babyID,
+                          firstName: firstName ?? '',
+                        ),
+                        SizedBox(height: 10.h),
+
+                        Align(
+                          alignment: Alignment.center,
+                          child: Text(
+                            context.tr('health'),
+                            style: Theme.of(context).textTheme.titleMedium
+                                ?.copyWith(fontWeight: FontWeight.w900),
+                          ),
+                        ),
+
+                        _HealthGrid(
+                          selectedBabyID: selectedBaby.babyID,
+                          firstName: firstName ?? '',
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            );
+          },
         );
       },
     );
-  }
-
-  String calculateBabyAge(DateTime birthDate) {
-    debugPrint(birthDate.toString());
-    final now = DateTime.now();
-
-    if (birthDate.isAfter(now)) {
-      return "0 day";
-    }
-
-    int years = now.year - birthDate.year;
-    int months = now.month - birthDate.month;
-    int days = now.day - birthDate.day;
-
-    if (days < 0) {
-      final lastDayOfPreviousMonth = DateTime(now.year, now.month, 0).day;
-      days += lastDayOfPreviousMonth;
-      months--;
-    }
-
-    if (months < 0) {
-      months += 12;
-      years--;
-    }
-
-    int totalMonths = years * 12 + months;
-
-    String age = '';
-    if (totalMonths > 0) {
-      age += '$totalMonths month${totalMonths > 1 ? 's' : ''}';
-    }
-
-    if (days > 0) {
-      if (age.isNotEmpty) age += ' ';
-      age += '$days day${days > 1 ? 's' : ''}';
-    }
-
-    return age.isEmpty ? '0 day' : age;
   }
 }
 
@@ -294,38 +228,44 @@ class _ActivityGrid extends StatelessWidget {
   final String selectedBabyID;
   final String firstName;
 
-  const _ActivityGrid({
-    required this.selectedBabyID,
-    required this.firstName,
-  });
+  const _ActivityGrid({required this.selectedBabyID, required this.firstName});
 
   @override
   Widget build(BuildContext context) {
     return BlocSelector<SleepTimerBloc, SleepTimerState, bool>(
       selector: (state) => state is TimerRunning,
       builder: (context, isSleepActivityRunning) {
-        return BlocBuilder<pumpTotal.PumpTotalTimerBloc,
-            pumpTotal.PumpTotalTimerState>(
-          buildWhen: (prev, curr) =>
-              (prev is pumpTotal.TimerRunning) !=
-              (curr is pumpTotal.TimerRunning),
+        return BlocBuilder<
+          pumpTotal.PumpTotalTimerBloc,
+          pumpTotal.PumpTotalTimerState
+        >(
+          buildWhen:
+              (prev, curr) =>
+                  (prev is pumpTotal.TimerRunning) !=
+                  (curr is pumpTotal.TimerRunning),
           builder: (context, pumpTotalState) {
-            return BlocBuilder<pumpLeft.PumpLeftSideTimerBloc,
-                pumpLeft.PumpLeftSideTimerState>(
-              buildWhen: (prev, curr) =>
-                  (prev is pumpLeft.TimerRunning) !=
-                  (curr is pumpLeft.TimerRunning),
+            return BlocBuilder<
+              pumpLeft.PumpLeftSideTimerBloc,
+              pumpLeft.PumpLeftSideTimerState
+            >(
+              buildWhen:
+                  (prev, curr) =>
+                      (prev is pumpLeft.TimerRunning) !=
+                      (curr is pumpLeft.TimerRunning),
               builder: (context, pumpLeftState) {
-                return BlocBuilder<pumpRight.PumpRightSideTimerBloc,
-                    pumpRight.PumpRightSideTimerState>(
-                  buildWhen: (prev, curr) =>
-                      (prev is pumpRight.TimerRunning) !=
-                      (curr is pumpRight.TimerRunning),
+                return BlocBuilder<
+                  pumpRight.PumpRightSideTimerBloc,
+                  pumpRight.PumpRightSideTimerState
+                >(
+                  buildWhen:
+                      (prev, curr) =>
+                          (prev is pumpRight.TimerRunning) !=
+                          (curr is pumpRight.TimerRunning),
                   builder: (context, pumpRightState) {
                     final isPumpRunning =
                         pumpTotalState is pumpTotal.TimerRunning ||
-                            pumpLeftState is pumpLeft.TimerRunning ||
-                            pumpRightState is pumpRight.TimerRunning;
+                        pumpLeftState is pumpLeft.TimerRunning ||
+                        pumpRightState is pumpRight.TimerRunning;
 
                     return GridView.count(
                       crossAxisCount: 2,
@@ -351,10 +291,11 @@ class _ActivityGrid extends StatelessWidget {
                                   top: Radius.circular(20.r),
                                 ),
                               ),
-                              builder: (context) => CustomFeedTrackerBottomSheet(
-                                babyID: selectedBabyID,
-                                firstName: firstName,
-                              ),
+                              builder:
+                                  (context) => CustomFeedTrackerBottomSheet(
+                                    babyID: selectedBabyID,
+                                    firstName: firstName,
+                                  ),
                             );
                           },
                         ),
@@ -375,10 +316,11 @@ class _ActivityGrid extends StatelessWidget {
                                   top: Radius.circular(20.r),
                                 ),
                               ),
-                              builder: (context) => CustomPumpTrackerBottomSheet(
-                                babyID: selectedBabyID,
-                                firstName: firstName,
-                              ),
+                              builder:
+                                  (context) => CustomPumpTrackerBottomSheet(
+                                    babyID: selectedBabyID,
+                                    firstName: firstName,
+                                  ),
                             );
                           },
                         ),
@@ -398,11 +340,11 @@ class _ActivityGrid extends StatelessWidget {
                                   top: Radius.circular(20.r),
                                 ),
                               ),
-                              builder: (context) =>
-                                  CustomDiaperTrackerBottomSheet(
-                                babyID: selectedBabyID,
-                                firstName: firstName,
-                              ),
+                              builder:
+                                  (context) => CustomDiaperTrackerBottomSheet(
+                                    babyID: selectedBabyID,
+                                    firstName: firstName,
+                                  ),
                             );
                           },
                         ),
@@ -423,10 +365,11 @@ class _ActivityGrid extends StatelessWidget {
                                   top: Radius.circular(20.r),
                                 ),
                               ),
-                              builder: (context) => CustomSleepTrackerBottomSheet(
-                                babyID: selectedBabyID,
-                                firstName: firstName,
-                              ),
+                              builder:
+                                  (context) => CustomSleepTrackerBottomSheet(
+                                    babyID: selectedBabyID,
+                                    firstName: firstName,
+                                  ),
                             );
                           },
                         ),
@@ -474,14 +417,13 @@ class _GrowthDevelopmentGrid extends StatelessWidget {
               context: context,
               isScrollControlled: true,
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.vertical(
-                  top: Radius.circular(20.r),
-                ),
+                borderRadius: BorderRadius.vertical(top: Radius.circular(20.r)),
               ),
-              builder: (context) => CustomBabyFirstsTrackerBottomSheet(
-                babyID: selectedBabyID,
-                firstName: firstName,
-              ),
+              builder:
+                  (context) => CustomBabyFirstsTrackerBottomSheet(
+                    babyID: selectedBabyID,
+                    firstName: firstName,
+                  ),
             );
           },
         ),
@@ -497,14 +439,13 @@ class _GrowthDevelopmentGrid extends StatelessWidget {
               context: context,
               isScrollControlled: true,
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.vertical(
-                  top: Radius.circular(20.r),
-                ),
+                borderRadius: BorderRadius.vertical(top: Radius.circular(20.r)),
               ),
-              builder: (context) => CustomTeethingTrackerBottomSheet(
-                babyID: selectedBabyID,
-                firstName: firstName,
-              ),
+              builder:
+                  (context) => CustomTeethingTrackerBottomSheet(
+                    babyID: selectedBabyID,
+                    firstName: firstName,
+                  ),
             );
           },
         ),
@@ -517,10 +458,7 @@ class _HealthGrid extends StatelessWidget {
   final String selectedBabyID;
   final String firstName;
 
-  const _HealthGrid({
-    required this.selectedBabyID,
-    required this.firstName,
-  });
+  const _HealthGrid({required this.selectedBabyID, required this.firstName});
 
   @override
   Widget build(BuildContext context) {
@@ -544,14 +482,13 @@ class _HealthGrid extends StatelessWidget {
               context: context,
               isScrollControlled: true,
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.vertical(
-                  top: Radius.circular(20.r),
-                ),
+                borderRadius: BorderRadius.vertical(top: Radius.circular(20.r)),
               ),
-              builder: (context) => CustomMedicalTrackerBottomSheet(
-                babyID: selectedBabyID,
-                firstName: firstName,
-              ),
+              builder:
+                  (context) => CustomMedicalTrackerBottomSheet(
+                    babyID: selectedBabyID,
+                    firstName: firstName,
+                  ),
             );
           },
         ),
@@ -567,14 +504,13 @@ class _HealthGrid extends StatelessWidget {
               context: context,
               isScrollControlled: true,
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.vertical(
-                  top: Radius.circular(20.r),
-                ),
+                borderRadius: BorderRadius.vertical(top: Radius.circular(20.r)),
               ),
-              builder: (context) => CustomDoctorVisitTrackerBottomSheet(
-                babyID: selectedBabyID,
-                firstName: firstName,
-              ),
+              builder:
+                  (context) => CustomDoctorVisitTrackerBottomSheet(
+                    babyID: selectedBabyID,
+                    firstName: firstName,
+                  ),
             );
           },
         ),
@@ -590,14 +526,13 @@ class _HealthGrid extends StatelessWidget {
               context: context,
               isScrollControlled: true,
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.vertical(
-                  top: Radius.circular(20.r),
-                ),
+                borderRadius: BorderRadius.vertical(top: Radius.circular(20.r)),
               ),
-              builder: (context) => CustomVaccinationTrackerBottomSheet(
-                babyID: selectedBabyID,
-                firstName: firstName,
-              ),
+              builder:
+                  (context) => CustomVaccinationTrackerBottomSheet(
+                    babyID: selectedBabyID,
+                    firstName: firstName,
+                  ),
             );
           },
         ),
@@ -613,14 +548,13 @@ class _HealthGrid extends StatelessWidget {
               context: context,
               isScrollControlled: true,
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.vertical(
-                  top: Radius.circular(20.r),
-                ),
+                borderRadius: BorderRadius.vertical(top: Radius.circular(20.r)),
               ),
-              builder: (context) => CustomFeverTrackerBottomSheet(
-                babyID: selectedBabyID,
-                firstName: firstName,
-              ),
+              builder:
+                  (context) => CustomFeverTrackerBottomSheet(
+                    babyID: selectedBabyID,
+                    firstName: firstName,
+                  ),
             );
           },
         ),

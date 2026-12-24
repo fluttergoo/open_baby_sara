@@ -52,13 +52,14 @@ class _BabyProfileHeaderState extends State<BabyProfileHeader> {
       years--;
     }
     final totalMonths = years * 12 + months;
+    final isEnglish = context.locale.languageCode == 'en';
     String age = '';
     if (totalMonths > 0) {
-      age += '$totalMonths ${context.tr('month')}${totalMonths > 1 ? 's' : ''}';
+      age += '$totalMonths ${context.tr('month')}${totalMonths > 1 && isEnglish ? 's' : ''}';
     }
     if (days > 0) {
       if (age.isNotEmpty) age += ' ';
-      age += '$days ${context.tr('day')}${days > 1 ? 's' : ''}';
+      age += '$days ${context.tr('day')}${days > 1 && isEnglish ? 's' : ''}';
     }
     return age.isEmpty ? context.tr('0_day') : age;
   }
@@ -140,6 +141,7 @@ class _BabyProfileHeaderState extends State<BabyProfileHeader> {
     final picker = ImagePicker();
     final picked = await picker.pickImage(
       source: ImageSource.gallery,
+      maxWidth: 1024,
       imageQuality: 80,
     );
     if (picked == null) return;
@@ -184,6 +186,7 @@ class _BabyProfileHeaderState extends State<BabyProfileHeader> {
               _AvatarWithPicker(
                 key: ValueKey(_imageVersion),
                 babyID: selectedBaby?.babyID,
+                imageUrl: selectedBaby?.imageUrl,
                 imagePath: imagePath,
                 onTap: () {
                   if (selectedBaby != null) {
@@ -247,12 +250,14 @@ class _BabyProfileHeaderState extends State<BabyProfileHeader> {
 class _AvatarWithPicker extends StatefulWidget {
   final String? babyID;
   final String? imagePath;
+  final String? imageUrl;
   final VoidCallback onTap;
 
   const _AvatarWithPicker({
     super.key,
     required this.babyID,
     required this.imagePath,
+    this.imageUrl,
     required this.onTap,
   });
 
@@ -327,9 +332,14 @@ class _AvatarWithPickerState extends State<_AvatarWithPicker> {
   @override
   Widget build(BuildContext context) {
     final double size = 52.sp;
-    final ImageProvider imageProvider = _localFile != null
-        ? FileImage(_localFile!) as ImageProvider
-        : const AssetImage('assets/images/default_baby.png');
+    const placeholder = AssetImage('assets/images/default_baby.png');
+    final url = widget.imageUrl ?? '';
+    final ImageProvider imageProvider =
+        _localFile != null
+            ? FileImage(_localFile!)
+            : url.isNotEmpty
+            ? NetworkImage(url)
+            : placeholder;
 
     return GestureDetector(
       onTap: widget.onTap,
@@ -357,6 +367,8 @@ class _AvatarWithPickerState extends State<_AvatarWithPicker> {
             child: ClipOval(
               child: Image(
                 image: imageProvider,
+                errorBuilder:
+                    (_, _, _) => const Image(image: placeholder),
                 fit: BoxFit.cover,
                 width: size,
                 height: size,

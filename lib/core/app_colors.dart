@@ -21,6 +21,12 @@ class AppColors {
   static const Color historyPink = Color(0xFFFF6F91);
   static const Color historyChipBg = Color(0xFFEDE8F5);
 
+  // Text and actions on the history and account pages
+  static const Color ink = Color(0xFF3B3354);
+  static const Color inkMuted = Color(0xFF736C85);
+  static const Color accent = Color(0xFFD81B60);
+  static const Color danger = Color(0xFFC62828);
+
   // Activity Icon Accent Colors (vibrant versions for icons)
   static const Color sleepIconColor = Color(0xFF7C6CF7);
   static const Color feedIconColor = Color(0xFFF5A623);
