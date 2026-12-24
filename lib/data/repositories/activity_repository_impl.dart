@@ -1,4 +1,6 @@
-import 'package:flutter/material.dart';
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
 import 'package:open_baby_sara/data/repositories/locator.dart';
 import 'package:open_baby_sara/data/models/activity_model.dart';
 import 'package:open_baby_sara/data/repositories/activity_reposityory.dart';
@@ -8,22 +10,35 @@ import 'package:sqflite/sqflite.dart';
 
 class ActivityRepositoryImpl extends ActivityRepository {
   final Database database;
-  final ActivityService _activityService = getIt<ActivityService>();
+  final ActivityService _activityService;
 
-  ActivityRepositoryImpl({required this.database});
+  ActivityRepositoryImpl({
+    required this.database,
+    ActivityService? activityService,
+  }) : _activityService = activityService ?? getIt<ActivityService>();
+
+  /// Runs one sync step at a time, so a slow upload can never mark a newer
+  /// edit as synced or be overtaken by a pull.
+  Future<void> _queue = Future.value();
+
+  Future<void> _serialized(Future<void> Function() action) {
+    final result = _queue.then((_) => action());
+    _queue = result.catchError((_) {});
+    return result;
+  }
 
   // ─── SharedPreferences helpers ────────────────────────────────────────────
 
   Future<DateTime> _getLastSyncTimestamp(String babyID) async {
     final prefs = await SharedPreferences.getInstance();
-    final stored = prefs.getString('lastSync_$babyID');
+    final stored = prefs.getString('lastSyncV2_$babyID');
     if (stored == null) return DateTime.fromMillisecondsSinceEpoch(0);
     return DateTime.parse(stored);
   }
 
   Future<void> _saveLastSyncTimestamp(String babyID, DateTime timestamp) async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString('lastSync_$babyID', timestamp.toIso8601String());
+    await prefs.setString('lastSyncV2_$babyID', timestamp.toIso8601String());
   }
 
   // ─── Write ────────────────────────────────────────────────────────────────
@@ -116,7 +131,7 @@ class ActivityRepositoryImpl extends ActivityRepository {
     final result = await database.query(
       'activities',
       where:
-          'activityDateTime >= ? AND activityDateTime <= ? AND babyID = ? AND isPendingDelete = ?',
+          'activityDateTime >= ? AND activityDateTime < ? AND babyID = ? AND isPendingDelete = ?',
       whereArgs: [
         startOfDay.toIso8601String(),
         endOfDay.toIso8601String(),
@@ -170,65 +185,48 @@ class ActivityRepositoryImpl extends ActivityRepository {
 
   @override
   Future<void> deleteActivity(String babyID, String activityID) async {
-    try {
-      // Soft-delete: mark locally, sync to Firestore will hard-delete remotely
-      await database.update(
-        'activities',
-        {
-          'isPendingDelete': 1,
-          'isSynced': 0,
-          'deletedAt': DateTime.now().toIso8601String(),
-        },
-        where: 'activityID = ? AND babyID = ?',
-        whereArgs: [activityID, babyID],
-      );
-
-      // Attempt immediate remote delete if possible; failure is safe to retry
-      await _activityService.deleteActivityFromFirebase(babyID, activityID);
-
-      // Remote delete succeeded — remove local record too
-      await database.delete(
-        'activities',
-        where: 'activityID = ? AND babyID = ?',
-        whereArgs: [activityID, babyID],
-      );
-    } catch (e) {
-      // Stays as isPendingDelete=1 — syncActivities will retry on next cycle
-      debugPrint('Delete queued for later sync: $e');
-    }
+    await database.update(
+      'activities',
+      {
+        'isPendingDelete': 1,
+        'isSynced': 0,
+        'deletedAt': DateTime.now().toIso8601String(),
+      },
+      where: 'activityID = ? AND babyID = ?',
+      whereArgs: [activityID, babyID],
+    );
+    _syncInBackground();
   }
 
   // ─── Update ───────────────────────────────────────────────────────────────
 
   @override
   Future<void> updateActivity(ActivityModel activityModel) async {
-    // Always mark isSynced=0 first so offline updates are never lost
     await database.update(
       'activities',
       {...activityModel.toSqlite(), 'isSynced': 0},
       where: 'activityID = ?',
       whereArgs: [activityModel.activityID],
     );
-
-    try {
-      await _activityService.uploadActivity(activityModel);
-      await database.update(
-        'activities',
-        {'isSynced': 1},
-        where: 'activityID = ?',
-        whereArgs: [activityModel.activityID],
-      );
-    } catch (e) {
-      // isSynced=0 remains — will be retried by syncActivities
-      debugPrint('Update queued for later sync: $e');
-    }
+    _syncInBackground();
   }
 
   // ─── Sync ─────────────────────────────────────────────────────────────────
 
+  /// The local database is the source of truth for the UI, so nobody has to
+  /// wait for the network. Whatever fails here stays queued.
+  void _syncInBackground() {
+    unawaited(
+      syncActivities().catchError((Object e) {
+        debugPrint('Background sync failed, will retry: $e');
+      }),
+    );
+  }
+
   @override
-  Future<void> syncActivities() async {
-    // 1. Push pending deletes to Firestore, then hard-delete locally
+  Future<void> syncActivities() => _serialized(_push);
+
+  Future<void> _push() async {
     final pendingDeletes = await database.query(
       'activities',
       where: 'isPendingDelete = ?',
@@ -237,31 +235,38 @@ class ActivityRepositoryImpl extends ActivityRepository {
 
     for (final row in pendingDeletes) {
       final activityID = row['activityID'] as String;
-      final babyID = row['babyID'] as String;
       try {
-        await _activityService.deleteActivityFromFirebase(babyID, activityID);
+        await _activityService.deleteActivityFromFirebase(
+          row['babyID'] as String,
+          activityID,
+        );
         await database.delete(
           'activities',
-          where: 'activityID = ?',
+          where: 'activityID = ? AND isPendingDelete = 1',
           whereArgs: [activityID],
         );
+      } on TimeoutException {
+        return; // Offline: no point in trying the others now.
       } catch (e) {
-        debugPrint('Pending delete retry failed for $activityID: $e');
+        debugPrint('Pending delete failed for $activityID: $e');
       }
     }
 
-    // 2. Push unsynced new/updated activities
-    final unsyncedActivities = await fetchLocalActivities(onlyUnsynced: true);
-
-    for (final activity in unsyncedActivities) {
+    for (final activity in await fetchLocalActivities(onlyUnsynced: true)) {
       try {
         await _activityService.uploadActivity(activity);
+        // Matching updatedAt keeps an edit made during the upload queued.
         await database.update(
           'activities',
           {'isSynced': 1},
-          where: 'activityID = ?',
-          whereArgs: [activity.activityID],
+          where: 'activityID = ? AND updatedAt = ?',
+          whereArgs: [
+            activity.activityID,
+            activity.updatedAt.toIso8601String(),
+          ],
         );
+      } on TimeoutException {
+        return;
       } catch (e) {
         debugPrint('Failed to sync activity ${activity.activityID}: $e');
       }
@@ -270,51 +275,58 @@ class ActivityRepositoryImpl extends ActivityRepository {
 
   // ─── Pull from Firestore ──────────────────────────────────────────────────
 
+  /// Re-reads a little of what was already seen, in case a record was still
+  /// on its way to the server during the last pull.
+  static const _pullOverlap = Duration(hours: 1);
+
+  /// Local changes win over the server unless the server copy is clearly newer.
+  static const _clockTolerance = Duration(minutes: 10);
+
   @override
-  Future<void> pullFromFirestore(String babyID) async {
-    try {
-      final lastSync = await _getLastSyncTimestamp(babyID);
-      final remoteActivities = await _activityService.fetchActivitiesSince(
-        babyID,
-        lastSync,
+  Future<void> pullFromFirestore(String babyID) =>
+      _serialized(() => _pull(babyID));
+
+  Future<void> _pull(String babyID) async {
+    final lastSync = await _getLastSyncTimestamp(babyID);
+    final since =
+        lastSync.millisecondsSinceEpoch == 0
+            ? lastSync
+            : lastSync.subtract(_pullOverlap);
+    final remoteActivities = await _activityService.fetchActivitiesSince(
+      babyID,
+      since,
+    );
+
+    var newest = lastSync;
+    for (final remote in remoteActivities) {
+      if (remote.updatedAt.isAfter(newest)) newest = remote.updatedAt;
+
+      final localRows = await database.query(
+        'activities',
+        where: 'activityID = ?',
+        whereArgs: [remote.activityID],
       );
 
-      for (final remote in remoteActivities) {
-        final localRows = await database.query(
-          'activities',
-          where: 'activityID = ?',
-          whereArgs: [remote.activityID],
-        );
-
-        if (localRows.isEmpty) {
-          // New record from another device — insert it
-          await database.insert(
-            'activities',
-            remote.copyWith(isSynced: true).toSqlite(),
-            conflictAlgorithm: ConflictAlgorithm.ignore,
-          );
-        } else {
-          final local = ActivityModel.fromSqlite(localRows.first);
-
-          // Skip if local has pending changes (local wins) or pending delete
-          if (!local.isSynced || local.isPendingDelete) continue;
-
-          // Remote is newer — update local cache
-          if (remote.updatedAt.isAfter(local.updatedAt)) {
-            await database.update(
-              'activities',
-              remote.copyWith(isSynced: true).toSqlite(),
-              where: 'activityID = ?',
-              whereArgs: [remote.activityID],
-            );
-          }
-        }
+      if (localRows.isNotEmpty) {
+        final local = ActivityModel.fromSqlite(localRows.first);
+        if (local.isPendingDelete) continue;
+        final mustBeNewerThan =
+            local.isSynced
+                ? local.updatedAt
+                : local.updatedAt.add(_clockTolerance);
+        if (!remote.updatedAt.isAfter(mustBeNewerThan)) continue;
       }
 
-      await _saveLastSyncTimestamp(babyID, DateTime.now());
-    } catch (e) {
-      debugPrint('pullFromFirestore error for $babyID: $e');
+      await database.insert(
+        'activities',
+        remote.copyWith(isSynced: true).toSqlite(),
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
     }
+
+    // A phone with a clock in the future must not make us skip later records.
+    final now = DateTime.now();
+    await _saveLastSyncTimestamp(babyID, newest.isAfter(now) ? now : newest);
   }
 
   // ─── Full two-way sync ────────────────────────────────────────────────────

@@ -105,7 +105,7 @@ class ActivityModel {
           map['activityDateTime'] is Timestamp
               ? (map['activityDateTime'] as Timestamp).toDate()
               : DateTime.parse(map['activityDateTime']),
-      data: Map<String, dynamic>.from(map['data']),
+      data: Map<String, dynamic>.from(map['data'] ?? const {}),
       createdBy: map['createdBy'],
       babyID: map['babyID'],
       isSynced: true,

@@ -16,7 +16,7 @@ class LocalDatabaseService {
 
     return await openDatabase(
       path,
-      version: 2,
+      version: 3,
       onUpgrade: (db, oldVersion, newVersion) async {
         if (oldVersion < 2) {
           await db.execute(
@@ -24,6 +24,13 @@ class LocalDatabaseService {
           );
           await db.execute(
             'ALTER TABLE activities ADD COLUMN isPendingDelete INTEGER DEFAULT 0',
+          );
+        }
+        if (oldVersion < 3) {
+          // From 30 June 2026 the server rejected every write, while the app
+          // still marked records as uploaded. Queue those records again.
+          await db.execute(
+            "UPDATE activities SET isSynced = 0 WHERE updatedAt >= '2026-06-29'",
           );
         }
       },

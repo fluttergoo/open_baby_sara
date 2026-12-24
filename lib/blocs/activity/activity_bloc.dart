@@ -22,7 +22,7 @@ class ActivityBloc extends Bloc<ActivityEvent, ActivityState> {
   ActivityBloc() : super(ActivityInitial()) {
     on<AddActivity>((event, emit) async {
       try {
-        _activityRepository.saveLocallyActivity(event.activityModel);
+        await _activityRepository.saveLocallyActivity(event.activityModel);
         getIt<AnalyticsService>().logActivitySaved(
           event.activityModel.babyID,
           event.activityModel.activityType,
@@ -131,86 +131,22 @@ class ActivityBloc extends Bloc<ActivityEvent, ActivityState> {
     on<LoadActivitiesWithDate>((event, emit) async {
       emit(ActivityLoading());
       try {
-        // Pull latest from Firestore first when online (two-way sync)
+        // Show what is on the phone right away, then refresh from the cloud.
+        emit(await _loadDay(event.day, event.babyID));
         final connectivityResults = await Connectivity().checkConnectivity();
-        if (!connectivityResults.contains(ConnectivityResult.none) &&
-            connectivityResults.isNotEmpty) {
-          await _activityRepository.fullSync(event.babyID);
+        if (connectivityResults.isEmpty ||
+            connectivityResults.contains(ConnectivityResult.none)) {
+          return;
         }
-
-        final allActivity = await _activityRepository.fetchActivity(
-          event.day,
-          event.babyID,
-        );
-        if (allActivity != null) {
-          final sleepActivities =
-              allActivity.where((a) => a.activityType == 'sleep').toList();
-          final diaperActivities =
-              allActivity.where((a) => a.activityType == 'diaper').toList();
-
-          final pumpTotalActivities =
-              allActivity.where((a) => a.activityType == 'pumpTotal').toList();
-          final pumpLeftRightActivities =
-              allActivity
-                  .where((a) => a.activityType == 'pumpLeftRight')
-                  .toList();
-          final List<ActivityModel> pumpActivities = [];
-          pumpActivities.addAll(pumpTotalActivities);
-          pumpActivities.addAll(pumpLeftRightActivities);
-
-          final breastFeedActivities =
-              allActivity
-                  .where((a) => a.activityType == 'breastFeed')
-                  .toList();
-          final bottleFeedActivities =
-              allActivity
-                  .where((a) => a.activityType == 'bottleFeed')
-                  .toList();
-          final solidsActivities =
-              allActivity.where((a) => a.activityType == 'solids').toList();
-          final List<ActivityModel> feedActivities = [];
-          feedActivities.addAll(breastFeedActivities);
-          feedActivities.addAll(bottleFeedActivities);
-          feedActivities.addAll(solidsActivities);
-
-          final growthActivities =
-              allActivity.where((a) => a.activityType == 'growth').toList();
-          final babyFirstsActivities =
-              allActivity
-                  .where((a) => a.activityType == 'babyFirsts')
-                  .toList();
-          final teethingActivities =
-              allActivity.where((a) => a.activityType == 'teething').toList();
-          final medicationActivities =
-              allActivity
-                  .where((a) => a.activityType == 'medication')
-                  .toList();
-          final feverActivities =
-              allActivity.where((a) => a.activityType == 'fever').toList();
-          final vaccinationActivities =
-              allActivity
-                  .where((a) => a.activityType == 'vaccination')
-                  .toList();
-          final doctorVisitActivities =
-              allActivity
-                  .where((a) => a.activityType == 'doctorVisit')
-                  .toList();
-
-          emit(
-            ActivitiesWithDateLoaded(
-              sleepActivities: sleepActivities,
-              diaperActivities: diaperActivities,
-              growthActivities: growthActivities,
-              babyFirstsActivities: babyFirstsActivities,
-              pumpActivities: pumpActivities,
-              teethingActivities: teethingActivities,
-              medicationActivities: medicationActivities,
-              feverActivities: feverActivities,
-              vaccinationActivities: vaccinationActivities,
-              doctorVisitActivities: doctorVisitActivities,
-              feedActivities: feedActivities,
-            ),
-          );
+        try {
+          await _activityRepository.fullSync(event.babyID);
+        } catch (e) {
+          debugPrint('Sync failed, showing local data: $e');
+          return;
+        }
+        // Another request may have changed the state while we were syncing.
+        if (state is ActivitiesWithDateLoaded) {
+          emit(await _loadDay(event.day, event.babyID));
         }
       } catch (e) {
         emit(ActivityError('Error, ${e.toString()}'));
@@ -258,6 +194,27 @@ class ActivityBloc extends Bloc<ActivityEvent, ActivityState> {
         emit(ActivityUpdateError(e.toString()));
       }
     });
+  }
+
+  Future<ActivitiesWithDateLoaded> _loadDay(DateTime day, String babyID) async {
+    final all = await _activityRepository.fetchActivity(day, babyID) ?? [];
+    List<ActivityModel> ofType(String type) => [
+      for (final dbType in activityTypeMap[type]!)
+        ...all.where((a) => a.activityType == dbType),
+    ];
+    return ActivitiesWithDateLoaded(
+      sleepActivities: ofType('Sleep'),
+      diaperActivities: ofType('Diaper'),
+      growthActivities: ofType('Growth'),
+      babyFirstsActivities: ofType('Baby Firsts'),
+      pumpActivities: ofType('Pump'),
+      teethingActivities: ofType('Teething'),
+      medicationActivities: ofType('Medication'),
+      feverActivities: ofType('Fever'),
+      vaccinationActivities: ofType('Vaccination'),
+      doctorVisitActivities: ofType('Doctor Visit'),
+      feedActivities: ofType('Feed'),
+    );
   }
 
   @override
