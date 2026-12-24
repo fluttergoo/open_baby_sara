@@ -1,13 +1,11 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:open_baby_sara/app/routes/navigation_wrapper.dart';
-import 'package:open_baby_sara/blocs/caregiver/caregiver_bloc.dart';
-import 'package:open_baby_sara/widgets/build_custom_snack_bar.dart';
-import 'package:open_baby_sara/widgets/custom_text_form_field.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
+import 'package:open_baby_sara/blocs/caregiver/caregiver_bloc.dart';
+import 'package:open_baby_sara/widgets/app_ui.dart';
 
-class EditCaregiverPage extends StatefulWidget {
+class EditCaregiverPage extends StatelessWidget {
   final String caregiverID;
   final String caregiverName;
 
@@ -17,148 +15,60 @@ class EditCaregiverPage extends StatefulWidget {
     required this.caregiverName,
   });
 
-  @override
-  State<EditCaregiverPage> createState() => _EditCaregiverPageState();
-}
-
-class _EditCaregiverPageState extends State<EditCaregiverPage> {
-  @override
-  void initState() {
-    firstNameController.text = widget.caregiverName;
-    super.initState();
+  Future<void> _remove(BuildContext context) async {
+    final confirmed = await confirmDestructive(
+      context,
+      title: context.tr(
+        'remove_caregiver_question',
+        namedArgs: {'name': caregiverName},
+      ),
+      body: context.tr('edit_caregiver_page_info'),
+      confirmLabel: context.tr('yes_delete'),
+    );
+    if (confirmed && context.mounted) {
+      context.read<CaregiverBloc>().add(
+        DeleteCaregiver(caregiverID: caregiverID),
+      );
+    }
   }
-
-  TextEditingController firstNameController = TextEditingController();
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(
-          context.tr('edit_caregiver_details'),
-          style: Theme.of(
-            context,
-          ).textTheme.titleMedium!.copyWith(color: Colors.deepPurpleAccent),
-        ),
-        iconTheme: IconThemeData(color: Colors.purple),
-        elevation: 2,
-      ),
-      body: BlocListener<CaregiverBloc, CaregiverState>(
-        listener: (context, state) {
-          if (state is CaregiverDeleted) {
-            ScaffoldMessenger.of(
-              context,
-            ).showSnackBar(buildCustomSnackBar(state.message));
-            Navigator.of(context).pushReplacement(
-              MaterialPageRoute(builder: (_) => NavigationWrapper()),
-            );
-          }
-        },
-        child: BlocBuilder<CaregiverBloc, CaregiverState>(
-          builder: (context, state) {
-            return Container(
-              height: double.infinity,
-              width: double.infinity,
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  colors: [Color(0xFFF5E6E8), Color(0xFFF6F5F5)],
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                ),
+    return BlocListener<CaregiverBloc, CaregiverState>(
+      listener: (context, state) {
+        if (state is CaregiverDeleted) {
+          showAppSnack(context, context.tr('caregiver_removed'));
+          context.read<CaregiverBloc>().add(GetCaregivers());
+          Navigator.pop(context);
+        } else if (state is CaregiverError) {
+          showAppSnack(context, context.tr('save_failed'), isError: true);
+        }
+      },
+      child: AppPage(
+        title: context.tr('edit_caregiver_details'),
+        children: [
+          AppCard(
+            children: [
+              AppRow(
+                icon: Icons.person_outline_rounded,
+                title: caregiverName,
+                subtitle: context.tr('caregiver'),
               ),
-              child: SafeArea(
-                child: Padding(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: 24.w,
-                    vertical: 16.h,
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisAlignment: MainAxisAlignment.start,
-                    children: [
-                      /// Caregiver First Name
-                      RichText(
-                        text: TextSpan(
-                          text: context.tr('caregiver_first_name'),
-                          style: Theme.of(
-                            context,
-                          ).textTheme.titleSmall!.copyWith(
-                            color: Theme.of(context).primaryColor,
-                            fontSize: 16.sp,
-                          ),
-                          children: [
-                            TextSpan(
-                              text: '*',
-                              style: TextStyle(
-                                color: Colors.red,
-                                fontSize: 20.sp,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      SizedBox(height: 4.h),
-                      CustomTextFormField(
-                        controller: firstNameController,
-                        hintText: context.tr("first_name"),
-                        isPassword: false,
-                        validator:
-                            (value) =>
-                                value == null || value.isEmpty
-                                    ? context.tr('required')
-                                    : null,
-                      ),
-                      SizedBox(height: 10.h),
-
-                      ///Delete Button
-                      Align(
-                        alignment: Alignment.center,
-                        child: ElevatedButton(
-                          onPressed: () {
-                            _onPressedDelete();
-                          },
-
-                          style: ElevatedButton.styleFrom(
-                            minimumSize: Size(double.infinity, 40.h),
-                            backgroundColor: Colors.pinkAccent,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12.r),
-                            ),
-                          ),
-                          child: Text(
-                            context.tr('delete'),
-                            style: TextStyle(
-                              fontSize: 16.sp,
-                              fontWeight: FontWeight.bold,
-                              color: Colors.white,
-                            ),
-                          ),
-                        ),
-                      ),
-
-                      SizedBox(height: 10.h),
-                      Text(
-                        context.tr('edit_caregiver_page_info'),
-                        style: Theme.of(context).textTheme.bodyMedium!.copyWith(
-                          color: Colors.grey.shade700,
-                          fontSize: 14.sp,
-                        ),
-                      ),
-                      SizedBox(height: 16.h),
-                    ],
-                  ),
-                ),
+              AppRow(
+                icon: Icons.person_remove_outlined,
+                title: context.tr('delete'),
+                destructive: true,
+                onTap: () => _remove(context),
               ),
-            );
-          },
-        ),
+            ],
+          ),
+          SizedBox(height: 12.h),
+          Text(
+            context.tr('edit_caregiver_page_info'),
+            style: AppText.body(context),
+          ),
+        ],
       ),
-    );
-  }
-
-  void _onPressedDelete() {
-    context.read<CaregiverBloc>().add(
-      DeleteCaregiver(caregiverID: widget.caregiverID),
     );
   }
 }

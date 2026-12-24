@@ -1,16 +1,17 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:in_app_review/in_app_review.dart';
 import 'package:open_baby_sara/app/routes/app_router.dart';
-import 'package:open_baby_sara/app/theme/app_themes.dart';
 import 'package:open_baby_sara/blocs/auth/auth_bloc.dart';
 import 'package:open_baby_sara/blocs/baby/baby_bloc.dart';
 import 'package:open_baby_sara/blocs/caregiver/caregiver_bloc.dart';
+import 'package:open_baby_sara/core/app_colors.dart';
 import 'package:open_baby_sara/data/models/baby_model.dart';
 import 'package:open_baby_sara/data/models/invite_model.dart';
-import 'package:open_baby_sara/views/onboarding/welcome_page.dart';
-import 'package:flutter_screenutil/flutter_screenutil.dart';
+import 'package:open_baby_sara/data/services/notification_service.dart';
+import 'package:open_baby_sara/widgets/app_ui.dart';
 import 'package:share_plus/share_plus.dart';
 
 class AccountPage extends StatefulWidget {
@@ -21,472 +22,357 @@ class AccountPage extends StatefulWidget {
 }
 
 class _AccountPageState extends State<AccountPage> {
-  List<BabyModel> babies = [];
-  List<InviteModel> caregivers = [];
+  List<BabyModel> _babies = [];
+  List<InviteModel> _caregivers = [];
+  String _name = '';
+  String _email = '';
 
   @override
   void initState() {
     super.initState();
+    final babyState = context.read<BabyBloc>().state;
+    if (babyState is BabyLoaded) _babies = babyState.babies;
+    _readUser(context.read<AuthBloc>().state);
+    context.read<BabyBloc>().add(LoadBabies());
+    context.read<CaregiverBloc>().add(GetCaregivers());
   }
 
-  bool _isInitialized = false;
-  String userFirstName = '';
+  void _readUser(AuthState state) {
+    if (state is! Authenticated) return;
+    _name = state.userModel.firstName;
+    _email = state.userModel.email;
+  }
 
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (!_isInitialized) {
-      context.read<BabyBloc>().add(LoadBabies());
-      context.read<CaregiverBloc>().add(GetCaregivers());
-      _isInitialized = true;
-    }
+  Future<void> _signOut() async {
+    final confirmed = await confirmDestructive(
+      context,
+      title: context.tr('log_out_question'),
+      body: context.tr('log_out_body'),
+      confirmLabel: context.tr('log_out'),
+    );
+    if (confirmed && mounted) context.read<AuthBloc>().add(SignOut());
+  }
+
+  void _share() {
+    SharePlus.instance.share(
+      ShareParams(
+        text:
+            '${context.tr('share_message')}\n\n'
+            'iPhone: https://apps.apple.com/app/id6746516938\n'
+            'Android: https://play.google.com/store/apps/details?id=com.suleymansurucu.sarababy',
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    return BlocListener<AuthBloc, AuthState>(
-      listener: (context, state) {
-        if (state is AuthSignOut) {
-          Navigator.of(
-            context,
-          ).pushReplacement(MaterialPageRoute(builder: (_) => WelcomePage()));
-        }
-        if (state is Authenticated) {
-          userFirstName = state.userModel.firstName;
-        }
-      },
-      child: BlocBuilder<AuthBloc, AuthState>(
-        builder: (context, state) {
-          if (state is Authenticated) {
-            userFirstName = state.userModel.firstName;
-          }
-
-          return BlocBuilder<CaregiverBloc, CaregiverState>(
-            builder: (context, state) {
-              if (state is GetCaregiverList) {
-                caregivers = state.caregiverList;
-              }
-              return Scaffold(
-                body: SafeArea(
-                  child: Padding(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: 16.w,
-                      vertical: 12.h,
-                    ),
-                    child: Column(
-                      children: [
-                        Expanded(
-                          child: SingleChildScrollView(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                /// Welcome
-                                Center(
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Text(
-                                        context.tr('welcome'),
-                                        style:
-                                            Theme.of(
-                                              context,
-                                            ).textTheme.headlineLarge,
-                                      ),
-                                      Text(
-                                        capitalize(userFirstName),
-                                        style: Theme.of(
-                                          context,
-                                        ).textTheme.headlineLarge?.copyWith(
-                                          color: Theme.of(context).primaryColor,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                Divider(
-                                  color: AppThemes.girlTheme.primaryColor,
-                                ),
-
-                                /// Baby Section
-                                SizedBox(height: 10.h),
-                                Row(
-                                  mainAxisAlignment:
-                                      MainAxisAlignment.spaceBetween,
-                                  children: [
-                                    Text(
-                                      context.tr('baby_info'),
-                                      style:
-                                          Theme.of(
-                                            context,
-                                          ).textTheme.titleMedium,
-                                    ),
-                                    ElevatedButton(
-                                      style: ElevatedButton.styleFrom(
-                                        backgroundColor:
-                                            Theme.of(context).primaryColor,
-                                        padding: EdgeInsets.symmetric(
-                                          horizontal: 12.w,
-                                          vertical: 8.h,
-                                        ),
-                                        minimumSize: Size(0, 0),
-                                        tapTargetSize:
-                                            MaterialTapTargetSize.shrinkWrap,
-                                        shape: RoundedRectangleBorder(
-                                          borderRadius: BorderRadius.circular(
-                                            10.r,
-                                          ),
-                                        ),
-                                        elevation: 2,
-                                      ),
-                                      onPressed: () {
-                                        Navigator.pushNamed(
-                                          context,
-                                          AppRoutes.addBaby,
-                                        );
-                                      },
-                                      child: Row(
-                                        children: [
-                                          Icon(
-                                            Icons.add,
-                                            color: Colors.white,
-                                            size: 20.sp,
-                                          ),
-                                          SizedBox(width: 6.w),
-                                          Text(
-                                            context.tr('add_baby'),
-                                            style: Theme.of(
-                                              context,
-                                            ).textTheme.titleSmall!.copyWith(
-                                              fontWeight: FontWeight.bold,
-                                              color: Colors.white,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                SizedBox(height: 4.h),
-                                BlocBuilder<BabyBloc, BabyState>(
-                                  builder: (context, state) {
-                                    if (state is BabyLoaded) {
-                                      babies = state.babies;
-                                    }
-                                    return ListView.builder(
-                                      shrinkWrap: true,
-                                      physics: NeverScrollableScrollPhysics(),
-                                      itemCount: babies.length,
-                                      itemBuilder: (context, index) {
-                                        final baby = babies[index];
-                                        return _buildInfoCard(
-                                          title: baby.firstName,
-                                          icon:
-                                              Icons
-                                                  .baby_changing_station_outlined,
-                                          trailingText: context.tr('settings'),
-                                          onTap: () {
-                                            String babyID = baby.babyID;
-                                            Navigator.pushNamed(
-                                              context,
-                                              AppRoutes.editBaby,
-                                              arguments: babyID,
-                                            );
-                                          },
-                                        );
-                                      },
-                                    );
-                                  },
-                                ),
-
-                                /// Caregiver Section
-                                SizedBox(height: 20.h),
-                                Row(
-                                  mainAxisAlignment:
-                                      MainAxisAlignment.spaceBetween,
-                                  children: [
-                                    Text(
-                                      context.tr('caregivers'),
-                                      style:
-                                          Theme.of(
-                                            context,
-                                          ).textTheme.titleMedium,
-                                    ),
-                                    ElevatedButton(
-                                      style: ElevatedButton.styleFrom(
-                                        backgroundColor:
-                                            Theme.of(context).primaryColor,
-                                        padding: EdgeInsets.symmetric(
-                                          horizontal: 12.w,
-                                          vertical: 8.h,
-                                        ),
-                                        minimumSize: Size(0, 0),
-                                        tapTargetSize:
-                                            MaterialTapTargetSize.shrinkWrap,
-                                        shape: RoundedRectangleBorder(
-                                          borderRadius: BorderRadius.circular(
-                                            10.r,
-                                          ),
-                                        ),
-                                        elevation: 2,
-                                      ),
-                                      onPressed: () {
-                                        Navigator.pushNamed(
-                                          context,
-                                          AppRoutes.addCaregiver,
-                                        );
-                                      },
-                                      child: Row(
-                                        children: [
-                                          Icon(
-                                            Icons.add,
-                                            color: Colors.white,
-                                            size: 20.sp,
-                                          ),
-                                          SizedBox(width: 6.w),
-                                          Text(
-                                            context.tr('add_caregiver'),
-                                            style: Theme.of(
-                                              context,
-                                            ).textTheme.titleSmall!.copyWith(
-                                              fontWeight: FontWeight.bold,
-                                              color: Colors.white,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                SizedBox(height: 4.h),
-
-                                caregivers.isNotEmpty
-                                    ? ListView.builder(
-                                      shrinkWrap: true,
-                                      physics: NeverScrollableScrollPhysics(),
-                                      itemCount: caregivers.length,
-                                      itemBuilder: (context, index) {
-                                        final caregiver = caregivers[index];
-                                        return _buildInfoCard(
-                                          title: caregiver.firstName,
-                                          icon: Icons.person_outline,
-                                          trailingText: context.tr('caregiver'),
-                                          onTap: () {
-                                            Navigator.of(context).pushNamed(
-                                              AppRoutes.caregiverEdit,
-                                              arguments: {
-                                                'caregiverID':
-                                                    caregiver.caregiverID,
-                                                'caregiverName':
-                                                    caregiver.firstName,
-                                              },
-                                            );
-                                          },
-                                        );
-                                      },
-                                    )
-                                    : ListTile(
-                                      leading: Icon(
-                                        Icons.add_outlined,
-                                        color: Theme.of(context).primaryColor,
-                                      ),
-                                      title: Text(
-                                        context.tr(
-                                          'you_have_not_added_any_caregivers_yet',
-                                        ),
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .titleMedium
-                                            ?.copyWith(fontSize: 14.sp),
-                                      ),
-                                      onTap: () {
-                                        Navigator.pushNamed(
-                                          context,
-                                          AppRoutes.addCaregiver,
-                                        );
-                                      },
-                                    ),
-                                //_buildCaregiversCard(),
-
-                                /// Settings
-                                SizedBox(height: 20.h),
-                                Text(
-                                  context.tr('settings'),
-                                  style:
-                                      Theme.of(context).textTheme.titleMedium,
-                                ),
-                                ListTile(
-                                  leading: Icon(Icons.settings_outlined),
-                                  title: Text(
-                                    context.tr('my_account'),
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .titleMedium
-                                        ?.copyWith(fontSize: 16.sp),
-                                  ),
-                                  trailing: Icon(
-                                    Icons.keyboard_arrow_right_outlined,
-                                  ),
-                                  onTap: () {
-                                    Navigator.of(
-                                      context,
-                                    ).pushNamed(AppRoutes.myAccount);
-                                  },
-                                ),
-
-                                /// Share & More
-                                SizedBox(height: 20.h),
-                                Text(
-                                  context.tr('share_and_more'),
-                                  style:
-                                      Theme.of(context).textTheme.titleMedium,
-                                ),
-                                ListTile(
-                                  leading: Icon(Icons.share_outlined),
-                                  title: Text(
-                                    context.tr(
-                                      'share_sara_baby_with_your_friends',
-                                    ),
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .titleMedium
-                                        ?.copyWith(fontSize: 16.sp),
-                                  ),
-                                  onTap: () {
-                                    const appStoreUrl =
-                                        'https://apps.apple.com/app/id6746516938';
-                                    const playStoreUrl =
-                                        'https://play.google.com/store/apps/details?id=com.suleymansurucu.sarababy';
-
-                                    final message =
-                                        'Hey, I\'ve been using Sara Baby 👶 to track my baby\'s activities and it\'s been a lifesaver! '
-                                        'It\'s super helpful for logging feedings, sleeps, diaper changes, and more. '
-                                        'Thought you might find it useful too!\n\n'
-                                        'Download it here:\n'
-                                        'Android: $playStoreUrl\n'
-                                        'iPhone: $appStoreUrl\n\n'
-                                        'Give it a try!';
-
-                                    SharePlus.instance.share(
-                                      ShareParams(
-                                        text: message,
-                                        title:
-                                            'Sara Baby Tracker – Must Have App for Parents!',
-                                      ),
-                                    );
-                                  },
-                                ),
-                                ListTile(
-                                  leading: Icon(Icons.star_border_outlined),
-                                  title: Text(
-                                    context.tr(
-                                      'rate_sara_baby_on_the_app_store',
-                                    ),
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .titleMedium
-                                        ?.copyWith(fontSize: 16.sp),
-                                  ),
-                                  onTap: () async {
-                                    final InAppReview inAppReview =
-                                        InAppReview.instance;
-
-                                    if (await inAppReview.isAvailable()) {
-                                      inAppReview.requestReview();
-                                    } else {
-                                      print(
-                                        'In-app review is not available on this platform or already requested too often.',
-                                      );
-                                    }
-                                  },
-                                ),
-                                ListTile(
-                                  leading: Icon(
-                                    Icons.logout_outlined,
-                                    color: Colors.redAccent,
-                                  ),
-                                  title: Text(
-                                    context.tr('log_out'),
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .titleMedium
-                                        ?.copyWith(color: Colors.red),
-                                  ),
-                                  onTap: () {
-                                    _onPressedSignOut();
-                                  },
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-
-                        /// Footer
-                        Padding(
-                          padding: EdgeInsets.only(top: 12.h),
-                          child: Center(
-                            child: Text(
-                              '© 2025 Sara Baby',
-                              style: Theme.of(
-                                context,
-                              ).textTheme.titleSmall?.copyWith(
-                                color: Colors.grey.shade600,
-                                fontStyle: FontStyle.italic,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              );
-            },
-          );
-        },
-      ),
-    );
-  }
-
-  Widget _buildInfoCard({
-    required String title,
-    required IconData icon,
-    required String trailingText,
-    required VoidCallback onTap,
-  }) {
-    return Card(
-      elevation: 2,
-      margin: EdgeInsets.symmetric(vertical: 6.h),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12.r)),
-      child: ListTile(
-        leading: Icon(icon, color: Theme.of(context).primaryColor),
-        title: Text(
-          title,
-          style: Theme.of(context).textTheme.titleMedium?.copyWith(
-            fontWeight: FontWeight.w900,
-            fontSize: 16.sp,
-          ),
+    final locale = context.locale.toLanguageTag();
+    return MultiBlocListener(
+      listeners: [
+        BlocListener<AuthBloc, AuthState>(
+          listener: (context, state) => setState(() => _readUser(state)),
         ),
-        trailing: Row(
-          mainAxisSize: MainAxisSize.min,
+        BlocListener<BabyBloc, BabyState>(
+          listener: (context, state) {
+            if (state is BabyLoaded) setState(() => _babies = state.babies);
+          },
+        ),
+        BlocListener<CaregiverBloc, CaregiverState>(
+          listener: (context, state) {
+            if (state is GetCaregiverList) {
+              setState(() => _caregivers = state.caregiverList);
+            }
+          },
+        ),
+      ],
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        body: ListView(
+          padding: EdgeInsets.fromLTRB(16.w, 16.h, 16.w, 28.h),
           children: [
-            Icon(Icons.settings_outlined, size: 16.sp),
-            SizedBox(width: 4),
-            Text(trailingText, style: Theme.of(context).textTheme.titleSmall),
+            _ProfileCard(name: _name, email: _email),
+
+            SectionTitle(
+              context.tr('baby_info'),
+              action: _AddButton(
+                label: context.tr('add_baby'),
+                onPressed:
+                    () => Navigator.pushNamed(context, AppRoutes.addBaby),
+              ),
+            ),
+            if (_babies.isNotEmpty)
+              AppCard(
+                children: [
+                  for (final baby in _babies)
+                    AppRow(
+                      leading: BabyAvatar(
+                        // A new key reloads the photo after it was changed.
+                        key: UniqueKey(),
+                        baby: baby,
+                        size: 42.sp,
+                      ),
+                      title: baby.firstName,
+                      subtitle: DateFormat.yMMMMd(locale).format(baby.dateTime),
+                      onTap:
+                          () => Navigator.pushNamed(
+                            context,
+                            AppRoutes.editBaby,
+                            arguments: baby.babyID,
+                          ),
+                    ),
+                ],
+              ),
+
+            SectionTitle(
+              context.tr('caregivers'),
+              action: _AddButton(
+                label: context.tr('add_caregiver'),
+                onPressed:
+                    () => Navigator.pushNamed(context, AppRoutes.addCaregiver),
+              ),
+            ),
+            AppCard(
+              children: [
+                if (_caregivers.isEmpty)
+                  AppRow(
+                    icon: Icons.group_outlined,
+                    title: context.tr('you_have_not_added_any_caregivers_yet'),
+                    onTap:
+                        () => Navigator.pushNamed(
+                          context,
+                          AppRoutes.addCaregiver,
+                        ),
+                  ),
+                for (final c in _caregivers)
+                  AppRow(
+                    icon: Icons.person_outline_rounded,
+                    title: c.firstName,
+                    subtitle:
+                        '${c.receiverEmail}\n${context.tr(c.status == 'active' ? 'caregiver_active' : 'caregiver_pending')}',
+                    onTap:
+                        () => Navigator.pushNamed(
+                          context,
+                          AppRoutes.caregiverEdit,
+                          arguments: {
+                            'caregiverID': c.caregiverID,
+                            'caregiverName': c.firstName,
+                          },
+                        ),
+                  ),
+              ],
+            ),
+
+            SectionTitle(context.tr('notif_settings_title')),
+            const _NotificationSwitches(),
+
+            SectionTitle(context.tr('settings')),
+            AppCard(
+              children: [
+                AppRow(
+                  icon: Icons.language_rounded,
+                  title: context.tr('language_settings'),
+                  onTap:
+                      () => Navigator.pushNamed(
+                        context,
+                        AppRoutes.languageSettings,
+                      ),
+                ),
+                AppRow(
+                  icon: Icons.manage_accounts_outlined,
+                  title: context.tr('my_account'),
+                  onTap:
+                      () => Navigator.pushNamed(context, AppRoutes.myAccount),
+                ),
+              ],
+            ),
+
+            SectionTitle(context.tr('share_and_more')),
+            AppCard(
+              children: [
+                AppRow(
+                  icon: Icons.ios_share_rounded,
+                  title: context.tr('share_sara_baby_with_your_friends'),
+                  onTap: _share,
+                ),
+                AppRow(
+                  icon: Icons.star_outline_rounded,
+                  title: context.tr('rate_sara_baby_on_the_app_store'),
+                  // Unlike the in-app prompt this always opens something.
+                  onTap:
+                      () => InAppReview.instance.openStoreListing(
+                        appStoreId: '6746516938',
+                      ),
+                ),
+              ],
+            ),
+
+            SizedBox(height: 20.h),
+            AppCard(
+              children: [
+                AppRow(
+                  icon: Icons.logout_rounded,
+                  title: context.tr('log_out'),
+                  destructive: true,
+                  onTap: _signOut,
+                ),
+              ],
+            ),
+            SizedBox(height: 16.h),
+            Text(
+              '© ${DateTime.now().year} Sara Baby',
+              textAlign: TextAlign.center,
+              style: AppText.body(context),
+            ),
           ],
         ),
-        onTap: onTap,
       ),
     );
   }
+}
 
-  void _onPressedSignOut() {
-    context.read<AuthBloc>().add(SignOut());
+class _ProfileCard extends StatelessWidget {
+  final String name;
+  final String email;
+
+  const _ProfileCard({required this.name, required this.email});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: EdgeInsets.all(16.w),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          colors: [AppColors.pumpColor, AppColors.growthColor],
+        ),
+        borderRadius: BorderRadius.circular(20.r),
+      ),
+      child: Row(
+        children: [
+          CircleAvatar(
+            radius: 26.sp,
+            backgroundColor: Colors.white,
+            child: Text(
+              name.isEmpty ? '♡' : name.characters.first.toUpperCase(),
+              style: AppText.pageTitle(
+                context,
+              ).copyWith(color: AppColors.accent, fontSize: 22.sp),
+            ),
+          ),
+          SizedBox(width: 14.w),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '${context.tr('welcome')}$name',
+                  style: AppText.pageTitle(context),
+                ),
+                if (email.isNotEmpty)
+                  Text(
+                    email,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppText.body(context).copyWith(color: AppColors.ink),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _AddButton extends StatelessWidget {
+  final String label;
+  final VoidCallback onPressed;
+
+  const _AddButton({required this.label, required this.onPressed});
+
+  @override
+  Widget build(BuildContext context) {
+    return TextButton.icon(
+      onPressed: onPressed,
+      style: TextButton.styleFrom(foregroundColor: AppColors.accent),
+      icon: Icon(Icons.add_rounded, size: 20.sp),
+      label: Text(
+        label,
+        style: AppText.itemTitle(
+          context,
+        ).copyWith(fontSize: 14.sp, color: AppColors.accent),
+      ),
+    );
+  }
+}
+
+class _NotificationSwitches extends StatefulWidget {
+  const _NotificationSwitches();
+
+  @override
+  State<_NotificationSwitches> createState() => _NotificationSwitchesState();
+}
+
+class _NotificationSwitchesState extends State<_NotificationSwitches> {
+  NotificationSettings? _settings;
+
+  @override
+  void initState() {
+    super.initState();
+    NotificationService.instance.loadSettings().then((settings) {
+      if (mounted) setState(() => _settings = settings);
+    });
   }
 
-  /// Converts the input [string] so that the first letter is uppercase
-  /// and the remaining letters are lowercase.
-  String capitalize(String input) {
-    if (input.isEmpty) return '';
-    return input[0].toUpperCase() + input.substring(1).toLowerCase();
+  Future<void> _save(NotificationSettings settings) async {
+    final service = NotificationService.instance;
+    setState(() => _settings = settings);
+    await service.saveSettings(settings);
+    if (!settings.feedRemindersEnabled) await service.cancelFeedReminder();
+    if (!settings.sleepRemindersEnabled) await service.cancelSleepReminder();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final settings = _settings ?? const NotificationSettings();
+    return AppCard(
+      children: [
+        _Switch(
+          titleKey: 'notif_feed_reminders',
+          value: settings.feedRemindersEnabled,
+          onChanged: (v) => _save(settings.copyWith(feedRemindersEnabled: v)),
+        ),
+        _Switch(
+          titleKey: 'notif_sleep_reminders',
+          value: settings.sleepRemindersEnabled,
+          onChanged: (v) => _save(settings.copyWith(sleepRemindersEnabled: v)),
+        ),
+      ],
+    );
+  }
+}
+
+class _Switch extends StatelessWidget {
+  final String titleKey;
+  final bool value;
+  final ValueChanged<bool> onChanged;
+
+  const _Switch({
+    required this.titleKey,
+    required this.value,
+    required this.onChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return SwitchListTile(
+      contentPadding: EdgeInsets.symmetric(horizontal: 14.w, vertical: 2.h),
+      activeTrackColor: AppColors.accent,
+      title: Text(context.tr(titleKey), style: AppText.itemTitle(context)),
+      subtitle: Text(
+        context.tr('${titleKey}_desc'),
+        style: AppText.body(context),
+      ),
+      value: value,
+      onChanged: onChanged,
+    );
   }
 }

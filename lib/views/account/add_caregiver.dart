@@ -1,11 +1,10 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:open_baby_sara/app/routes/navigation_wrapper.dart';
-import 'package:open_baby_sara/blocs/caregiver/caregiver_bloc.dart';
-import 'package:open_baby_sara/widgets/build_custom_snack_bar.dart';
-import 'package:open_baby_sara/widgets/custom_text_form_field.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
+import 'package:open_baby_sara/blocs/caregiver/caregiver_bloc.dart';
+import 'package:open_baby_sara/widgets/app_ui.dart';
+import 'package:open_baby_sara/widgets/custom_text_form_field.dart';
 
 class AddCaregiver extends StatefulWidget {
   const AddCaregiver({super.key});
@@ -15,187 +14,81 @@ class AddCaregiver extends StatefulWidget {
 }
 
 class _AddCaregiverState extends State<AddCaregiver> {
-  TextEditingController firstNameController = TextEditingController();
-  TextEditingController emailController = TextEditingController();
-  String userID = '';
+  final _name = TextEditingController();
+  final _email = TextEditingController();
   final _formKey = GlobalKey<FormState>();
 
   @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(
-          context.tr('add_caregiver'),
-          style: Theme.of(
-            context,
-          ).textTheme.titleMedium!.copyWith(color: Colors.deepPurpleAccent),
-        ),
-        iconTheme: IconThemeData(color: Colors.purple),
-        elevation: 2,
-      ),
-      body: BlocListener<CaregiverBloc, CaregiverState>(
-        listener: (context, state) {
-          if (state is CaregiverAdded) {
-            ScaffoldMessenger.of(
-              context,
-            ).showSnackBar(buildCustomSnackBar(state.message));
-            Navigator.of(context).pushReplacement(
-              MaterialPageRoute(builder: (_) => NavigationWrapper()),
-            );
-          }
-        },
-        child: BlocBuilder<CaregiverBloc, CaregiverState>(
-          builder: (context, state) {
-            return Container(
-              height: double.infinity,
-              width: double.infinity,
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  colors: [Color(0xFFF5E6E8), Color(0xFFF6F5F5)],
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                ),
-              ),
-              child: SafeArea(
-                child: SingleChildScrollView(
-                  child: Padding(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: 24.w,
-                      vertical: 16.h,
-                    ),
-                    child: Column(
-                      children: [
-                        Form(
-                          key: _formKey,
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              /// Information
-                              Text(
-                                context.tr('add_caregiver_page_body_info'),
-                                style: Theme.of(
-                                  context,
-                                ).textTheme.bodyMedium!.copyWith(
-                                  color: Colors.grey.shade700,
-                                  fontSize: 14.sp,
-                                ),
-                              ),
-                              SizedBox(height: 16.h),
+  void dispose() {
+    _name.dispose();
+    _email.dispose();
+    super.dispose();
+  }
 
-                              /// Caregiver First Name
-                              RichText(
-                                text: TextSpan(
-                                  text: context.tr('caregiver_first_name'),
-                                  style: Theme.of(
-                                    context,
-                                  ).textTheme.titleSmall!.copyWith(
-                                    color: Theme.of(context).primaryColor,
-                                    fontSize: 16.sp,
-                                  ),
-                                  children: [
-                                    TextSpan(
-                                      text: '*',
-                                      style: TextStyle(
-                                        color: Colors.red,
-                                        fontSize: 20.sp,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              SizedBox(height: 4.h),
-                              CustomTextFormField(
-                                controller: firstNameController,
-                                hintText: context.tr("first_name"),
-                                isPassword: false,
-                                validator:
-                                    (value) =>
-                                        value == null || value.isEmpty
-                                            ? context.tr('required')
-                                            : null,
-                              ),
-                              SizedBox(height: 10.h),
-
-                              /// Caregiver Email
-                              RichText(
-                                text: TextSpan(
-                                  text: context.tr('caregiver_email:'),
-                                  style: Theme.of(
-                                    context,
-                                  ).textTheme.titleSmall!.copyWith(
-                                    color: Theme.of(context).primaryColor,
-                                    fontSize: 16.sp,
-                                  ),
-                                  children: [
-                                    TextSpan(
-                                      text: '*',
-                                      style: TextStyle(
-                                        color: Colors.red,
-                                        fontSize: 20.sp,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              SizedBox(height: 4.h),
-                              CustomTextFormField(
-                                controller: emailController,
-                                hintText: 'Email',
-                                isPassword: false,
-                                validator:
-                                    (value) =>
-                                        value != null && value.contains('@')
-                                            ? null
-                                            : context.tr("invalid_email"),
-                              ),
-                              SizedBox(height: 10.h),
-
-                              ///Save Button
-                              Align(
-                                alignment: Alignment.center,
-                                child: ElevatedButton(
-                                  onPressed: () {
-                                    _onPressedSave();
-                                  },
-
-                                  style: ElevatedButton.styleFrom(
-                                    minimumSize: Size(double.infinity, 40.h),
-                                    backgroundColor: Colors.pinkAccent,
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(12.r),
-                                    ),
-                                  ),
-                                  child: Text(
-                                    context.tr("save"),
-                                    style: TextStyle(
-                                      fontSize: 16.sp,
-                                      fontWeight: FontWeight.bold,
-                                      color: Colors.white,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            );
-          },
-        ),
-      ),
+  void _save() {
+    if (!_formKey.currentState!.validate()) return;
+    context.read<CaregiverBloc>().add(
+      CreateCaregiver(firstName: _name.text, email: _email.text),
     );
   }
 
-  void _onPressedSave() {
-    context.read<CaregiverBloc>().add(
-      CreateCaregiver(
-        firstName: firstNameController.text,
-        email: emailController.text,
-      ),
+  @override
+  Widget build(BuildContext context) {
+    return BlocConsumer<CaregiverBloc, CaregiverState>(
+      listener: (context, state) {
+        if (state is CaregiverAdded) {
+          showAppSnack(context, context.tr('caregiver_invited'));
+          context.read<CaregiverBloc>().add(GetCaregivers());
+          Navigator.pop(context);
+        } else if (state is CaregiverError) {
+          showAppSnack(context, context.tr('save_failed'), isError: true);
+        }
+      },
+      builder:
+          (context, state) => AppPage(
+            title: context.tr('add_caregiver'),
+            bottom: PrimaryButton(
+              label: context.tr('save'),
+              loading: state is CaregiverLoading,
+              onPressed: _save,
+            ),
+            children: [
+              Text(
+                context.tr('add_caregiver_page_body_info'),
+                style: AppText.body(context),
+              ),
+              SizedBox(height: 16.h),
+              Form(
+                key: _formKey,
+                child: Column(
+                  children: [
+                    CustomTextFormField(
+                      controller: _name,
+                      hintText: context.tr('first_name'),
+                      validator:
+                          (value) =>
+                              value == null || value.trim().isEmpty
+                                  ? context.tr('required')
+                                  : null,
+                    ),
+                    SizedBox(height: 12.h),
+                    CustomTextFormField(
+                      controller: _email,
+                      hintText: 'Email',
+                      keyboardType: TextInputType.emailAddress,
+                      validator:
+                          (value) =>
+                              RegExp(
+                                    r'^[^@\s]+@[^@\s]+\.[^@\s]+$',
+                                  ).hasMatch(value?.trim() ?? '')
+                                  ? null
+                                  : context.tr('invalid_email'),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
     );
   }
 }
