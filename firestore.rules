@@ -1,0 +1,129 @@
+rules_version = '2';
+
+// Sara Baby – Firestore security rules
+//
+// Data model: every user document carries a random `parentID` (the family key).
+// A baby belongs to a family through the same `parentID`, and activities live
+// under the baby. Only members of that family may read or write them.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isSelf(uid) {
+      return signedIn() && request.auth.uid == uid;
+    }
+
+    function me() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function inFamily(parentID) {
+      return signedIn()
+        && parentID is string
+        && parentID != ''
+        && parentID == me().parentID;
+    }
+
+    function unchanged(field) {
+      return request.resource.data.get(field, null) == resource.data.get(field, null);
+    }
+
+    // A caregiver may only join a family with an invitation sent to the e-mail
+    // address they are signed in with.
+    function hasValidInvite(inviteID, parentID) {
+      let invite = get(/databases/$(database)/documents/invites/$(inviteID)).data;
+      return invite.receiverEmail == request.auth.token.email
+        && invite.parentID == parentID
+        && invite.status == 'pending';
+    }
+
+    match /users/{uid} {
+      allow get: if isSelf(uid);
+
+      allow create: if isSelf(uid)
+        && request.resource.data.userID == uid
+        && request.resource.data.get('revoked', false) == false
+        && (!('inviteID' in request.resource.data)
+          || hasValidInvite(request.resource.data.inviteID, request.resource.data.parentID));
+
+      // Nobody may move themselves into another family.
+      allow update: if isSelf(uid)
+        && unchanged('parentID')
+        && unchanged('inviteID')
+        && unchanged('revoked')
+        && unchanged('userID');
+
+      // The parent who invited a caregiver may take the access away again.
+      // Invited caregivers may not, and neither may a family owner be removed
+      // (an owner always has at least one entry in `caregivers`).
+      function mayRemove() {
+        return signedIn()
+          && request.auth.uid != uid
+          && inFamily(resource.data.parentID)
+          && !('inviteID' in me())
+          && ('inviteID' in resource.data
+            || resource.data.get('caregivers', []).size() == 0);
+      }
+
+      allow update: if mayRemove()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['parentID', 'revoked'])
+        && request.resource.data.parentID == ''
+        && request.resource.data.revoked == true;
+
+      // Kept for app versions <= 1.5.0, which delete the caregiver document.
+      allow delete: if mayRemove();
+    }
+
+    match /invites/{inviteID} {
+      allow read: if signedIn()
+        && (resource.data.senderID == request.auth.uid
+          || resource.data.receiverEmail == request.auth.token.email);
+
+      allow create: if signedIn()
+        && request.resource.data.senderID == request.auth.uid
+        && request.resource.data.status == 'pending'
+        && request.resource.data.receiverEmail is string
+        && inFamily(request.resource.data.parentID);
+
+      allow update: if signedIn()
+        && resource.data.receiverEmail == request.auth.token.email
+        && resource.data.status == 'pending'
+        && request.resource.data.status == 'active'
+        && request.resource.data.acceptedBy == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['status', 'acceptedBy', 'acceptedName']);
+
+      allow delete: if signedIn()
+        && (resource.data.senderID == request.auth.uid
+          || resource.data.receiverEmail == request.auth.token.email);
+    }
+
+    match /babies/{babyID} {
+      allow read, delete: if inFamily(resource.data.parentID);
+
+      allow create: if inFamily(request.resource.data.parentID)
+        && request.resource.data.userID == request.auth.uid
+        && request.resource.data.babyID == babyID;
+
+      allow update: if inFamily(resource.data.parentID)
+        && unchanged('parentID')
+        && unchanged('babyID')
+        && unchanged('userID');
+
+      match /activities/{activityID} {
+        function babyInFamily() {
+          return signedIn()
+            && inFamily(get(/databases/$(database)/documents/babies/$(babyID)).data.parentID);
+        }
+
+        allow read, delete: if babyInFamily();
+        allow create, update: if babyInFamily()
+          && request.resource.data.babyID == babyID
+          && request.resource.data.activityID == activityID;
+      }
+    }
+  }
+}

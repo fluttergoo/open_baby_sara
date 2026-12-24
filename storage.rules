@@ -1,0 +1,14 @@
+rules_version = '2';
+
+// Baby photos live under users/{uid}/baby_image/{babyID}.jpg. Other family
+// members see them through the tokenised download URL stored on the baby.
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /users/{userId}/{allPaths=**} {
+      allow read, delete: if request.auth != null && request.auth.uid == userId;
+      allow create, update: if request.auth != null && request.auth.uid == userId
+        && request.resource.size < 10 * 1024 * 1024
+        && request.resource.contentType.matches('image/.*');
+    }
+  }
+}

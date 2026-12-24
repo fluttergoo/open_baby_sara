@@ -373,3 +373,8 @@ ios/Pods/
 # GEMFILES (Ruby dependencies)
 ios/Gemfile.lock
 
+
+# Firebase rules tests
+test_rules/node_modules/
+firestore-debug.log
+firebase-debug.log
