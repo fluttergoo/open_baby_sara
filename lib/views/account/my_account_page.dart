@@ -14,15 +14,31 @@ class MyAccountPage extends StatelessWidget {
 
   static const _supportEmail = 'support@sarababy.app';
 
-  Future<void> _deleteAccount(BuildContext context) async {
-    final confirmed = await confirmDestructive(
-      context,
-      title: context.tr('delete_account_question'),
-      body: context.tr('delete_account_body'),
-      confirmLabel: context.tr('yes_delete'),
+  Future<void> _deleteAccount(BuildContext context, bool hasPassword) async {
+    final auth = context.read<AuthBloc>();
+    final state = auth.state;
+    final invited = state is Authenticated && state.userModel.isInvited;
+    final title = context.tr('delete_account_question');
+    final body = context.tr(
+      invited ? 'delete_account_body_caregiver' : 'delete_account_body_owner',
     );
-    if (confirmed && context.mounted) {
-      context.read<AuthBloc>().add(DeleteUser());
+    final confirmLabel = context.tr('yes_delete');
+
+    if (hasPassword) {
+      final password = await confirmWithPassword(
+        context,
+        title: title,
+        body: '$body\n\n${context.tr('confirm_with_password')}',
+        confirmLabel: confirmLabel,
+      );
+      if (password != null) auth.add(DeleteUser(password: password));
+    } else if (await confirmDestructive(
+      context,
+      title: title,
+      body: body,
+      confirmLabel: confirmLabel,
+    )) {
+      auth.add(DeleteUser());
     }
   }
 
@@ -92,11 +108,32 @@ class MyAccountPage extends StatelessWidget {
           SizedBox(height: 20.h),
           AppCard(
             children: [
-              AppRow(
-                icon: Icons.delete_outline_rounded,
-                title: context.tr('delete_account'),
-                destructive: true,
-                onTap: () => _deleteAccount(context),
+              BlocBuilder<AuthBloc, AuthState>(
+                builder: (context, state) {
+                  final busy = state is AuthLoading;
+                  // Leaving halfway would hide whether it worked.
+                  return PopScope(
+                    canPop: !busy,
+                    child: AppRow(
+                      icon: Icons.delete_outline_rounded,
+                      title: context.tr('delete_account'),
+                      destructive: true,
+                      trailing:
+                          busy
+                              ? const SizedBox.square(
+                                dimension: 20,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                              : null,
+                      onTap:
+                          busy
+                              ? null
+                              : () => _deleteAccount(context, hasPassword),
+                    ),
+                  );
+                },
               ),
             ],
           ),

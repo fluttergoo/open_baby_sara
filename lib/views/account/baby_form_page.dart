@@ -6,6 +6,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:gender_picker/source/enums.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:open_baby_sara/blocs/auth/auth_bloc.dart';
 import 'package:open_baby_sara/blocs/baby/baby_bloc.dart';
 import 'package:open_baby_sara/core/app_colors.dart';
 import 'package:open_baby_sara/data/models/baby_model.dart';
@@ -151,15 +152,29 @@ class _BabyFormPageState extends State<BabyFormPage> {
       confirmLabel: context.tr('yes_delete'),
     );
     if (!confirmed || !mounted) return;
-    setState(() => _busy = true);
+    setState(() => _busy = _deleting = true);
     context.read<BabyBloc>().add(DeletedBaby(babyID: widget.baby!.babyID));
   }
+
+  /// Invited caregivers may only remove a baby they added themselves.
+  bool get _mayDelete {
+    final auth = context.read<AuthBloc>().state;
+    if (auth is! Authenticated) return false;
+    final me = auth.userModel;
+    return !me.isInvited || widget.baby?.userID == me.userID;
+  }
+
+  bool _deleting = false;
 
   void _onState(BuildContext context, BabyState state) {
     if (!_busy) return;
     if (state is BabyFailure) {
-      setState(() => _busy = false);
-      showAppSnack(context, context.tr('save_failed'), isError: true);
+      showAppSnack(
+        context,
+        context.tr(_deleting ? 'delete_failed' : 'save_failed'),
+        isError: true,
+      );
+      setState(() => _busy = _deleting = false);
     } else if (state is AddedBaby ||
         state is BabyUpdated ||
         state is BabyDeleted) {
@@ -275,7 +290,7 @@ class _BabyFormPageState extends State<BabyFormPage> {
             selectedGender: _gender,
             onGenderSelected: (gender) => setState(() => _gender = gender),
           ),
-          if (baby != null) ...[
+          if (baby != null && _mayDelete) ...[
             SizedBox(height: 28.h),
             AppCard(
               children: [

@@ -38,7 +38,12 @@ class ChangePassword extends AuthEvent {
   ChangePassword({required this.password});
 }
 
-class DeleteUser extends AuthEvent {}
+class DeleteUser extends AuthEvent {
+  /// Null for people who sign in with Google.
+  final String? password;
+
+  DeleteUser({this.password});
+}
 
 class ForgotPasswordUser extends AuthEvent {
   final String email;

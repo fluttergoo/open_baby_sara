@@ -5,6 +5,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:open_baby_sara/core/constant/message_constants.dart';
 import 'package:open_baby_sara/data/repositories/locator.dart';
 import 'package:open_baby_sara/data/models/user_model.dart';
+import 'package:open_baby_sara/data/repositories/caregiver_repository.dart';
 import 'package:open_baby_sara/data/repositories/user_repository.dart';
 import 'package:open_baby_sara/data/services/firebase/auth_service.dart';
 import 'package:open_baby_sara/core/utils/firebase_auth_errors.dart';
@@ -74,9 +75,17 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
           await Future.delayed(Duration(milliseconds: 300));
           // Signing up can stop halfway (account made, profile refused or
           // offline). Without this the parent could never get in again.
-          final userModel =
-              await _userRepository.getCurrentUser() ??
-              await _createProfile(user);
+          var userModel = await _userRepository.getCurrentUser();
+          if (userModel == null &&
+              await getIt<CaregiverRepository>().isWaitingForVerification(
+                user.uid,
+              )) {
+            // Invited, but not in the family yet: no family of their own.
+            await _userRepository.signOut();
+            emit(AuthFailure('caregiver_verify_first'.tr()));
+            return;
+          }
+          userModel ??= await _createProfile(user);
           emit(Authenticated(userModel: userModel));
         } else {
           emit(AuthFailure('auth_error_no_user'.tr()));
@@ -187,10 +196,14 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
       final signedIn = state;
       emit(AuthLoading());
       try {
-        await _userRepository.deleteUser();
-        emit(UserDeleted());
+        final deleted = await _userRepository.deleteUser(
+          password: event.password,
+        );
+        emit(deleted ? UserDeleted() : signedIn);
       } catch (e) {
-        emit(AuthFailure(e.toString()));
+        debugPrint('Deleting the account failed: $e');
+        // Texts are meant for the user, everything else is technical.
+        emit(AuthFailure(e is String ? e : 'delete_failed'.tr()));
         emit(signedIn);
       }
     });

@@ -9,6 +9,9 @@ class UserModel {
   final DateTime createdAt;
   List<InviteModel>? caregivers;
 
+  /// Joined somebody else's family through an invitation.
+  final bool isInvited;
+
   UserModel({
     required this.userID,
     required this.email,
@@ -16,6 +19,7 @@ class UserModel {
     DateTime? createdAt,
     this.caregivers,
     this.parentID,
+    this.isInvited = false,
   }) : createdAt = createdAt ?? DateTime.now();
 
   Map<String, dynamic> toMap() {
@@ -36,6 +40,7 @@ class UserModel {
       email: map['email'] ?? '',
       firstName: map['firstName'] ?? '',
       parentID: map['parentID'] ?? '',
+      isInvited: map.containsKey('inviteID'),
       createdAt:
           map['createdAt'] is Timestamp
               ? (map['createdAt'] as Timestamp).toDate()

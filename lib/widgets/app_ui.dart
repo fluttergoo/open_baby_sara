@@ -8,6 +8,7 @@ import 'package:open_baby_sara/core/app_colors.dart';
 import 'package:open_baby_sara/data/models/baby_model.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
+import 'package:open_baby_sara/widgets/custom_text_form_field.dart';
 
 /// Shared building blocks of the history and account pages.
 
@@ -176,7 +177,9 @@ class AppRow extends StatelessWidget {
         style: AppText.itemTitle(context).copyWith(color: color),
       ),
       subtitle:
-          subtitle == null ? null : Text(subtitle!, style: AppText.body(context)),
+          subtitle == null
+              ? null
+              : Text(subtitle!, style: AppText.body(context)),
       trailing:
           trailing ??
           (onTap == null || destructive
@@ -304,8 +307,39 @@ Future<bool> confirmDestructive(
   required String title,
   required String body,
   required String confirmLabel,
-}) async {
-  final confirmed = await showModalBottomSheet<bool>(
+}) async =>
+    await _confirm(
+      context,
+      title: title,
+      body: body,
+      confirmLabel: confirmLabel,
+    ) !=
+    null;
+
+/// Like [confirmDestructive], but asks for the password as well and returns it.
+Future<String?> confirmWithPassword(
+  BuildContext context, {
+  required String title,
+  required String body,
+  required String confirmLabel,
+}) => _confirm(
+  context,
+  title: title,
+  body: body,
+  confirmLabel: confirmLabel,
+  askPassword: true,
+);
+
+Future<String?> _confirm(
+  BuildContext context, {
+  required String title,
+  required String body,
+  required String confirmLabel,
+  bool askPassword = false,
+}) {
+  var password = '';
+  final formKey = GlobalKey<FormState>();
+  return showModalBottomSheet<String>(
     context: context,
     backgroundColor: Colors.white,
     isScrollControlled: true,
@@ -315,52 +349,78 @@ Future<bool> confirmDestructive(
     builder:
         (context) => SafeArea(
           minimum: EdgeInsets.fromLTRB(20.w, 24.h, 20.w, 16.h),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                title,
-                textAlign: TextAlign.center,
-                style: AppText.pageTitle(context),
-              ),
-              SizedBox(height: 8.h),
-              Text(
-                body,
-                textAlign: TextAlign.center,
-                style: AppText.body(context),
-              ),
-              SizedBox(height: 20.h),
-              FilledButton(
-                style: FilledButton.styleFrom(
-                  backgroundColor: AppColors.danger,
-                  minimumSize: Size.fromHeight(48.h),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16.r),
+          child: SingleChildScrollView(
+            padding: EdgeInsets.only(
+              bottom: MediaQuery.viewInsetsOf(context).bottom,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  title,
+                  textAlign: TextAlign.center,
+                  style: AppText.pageTitle(context),
+                ),
+                SizedBox(height: 8.h),
+                Text(
+                  body,
+                  textAlign: TextAlign.center,
+                  style: AppText.body(context),
+                ),
+                SizedBox(height: 20.h),
+                if (askPassword) ...[
+                  Form(
+                    key: formKey,
+                    child: CustomTextFormField(
+                      hintText: context.tr('password'),
+                      isPassword: true,
+                      onChanged: (value) => password = value,
+                      validator:
+                          (value) =>
+                              value == null || value.isEmpty
+                                  ? context.tr('required')
+                                  : null,
+                    ),
+                  ),
+                  SizedBox(height: 16.h),
+                ],
+                FilledButton(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: AppColors.danger,
+                    minimumSize: Size.fromHeight(48.h),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16.r),
+                    ),
+                  ),
+                  onPressed: () {
+                    if (askPassword && !formKey.currentState!.validate())
+                      return;
+                    Navigator.pop(context, password);
+                  },
+                  child: Text(
+                    confirmLabel,
+                    style: AppText.itemTitle(
+                      context,
+                    ).copyWith(color: Colors.white),
                   ),
                 ),
-                onPressed: () => Navigator.pop(context, true),
-                child: Text(
-                  confirmLabel,
-                  style: AppText.itemTitle(
-                    context,
-                  ).copyWith(color: Colors.white),
+                SizedBox(height: 4.h),
+                TextButton(
+                  style: TextButton.styleFrom(
+                    minimumSize: Size.fromHeight(48.h),
+                  ),
+                  onPressed: () => Navigator.pop(context),
+                  child: Text(
+                    context.tr('cancel'),
+                    style: AppText.itemTitle(context),
+                  ),
                 ),
-              ),
-              SizedBox(height: 4.h),
-              TextButton(
-                style: TextButton.styleFrom(minimumSize: Size.fromHeight(48.h)),
-                onPressed: () => Navigator.pop(context, false),
-                child: Text(
-                  context.tr('cancel'),
-                  style: AppText.itemTitle(context),
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
   );
-  return confirmed ?? false;
 }
 
 void showAppSnack(
@@ -432,8 +492,7 @@ class BabyAvatar extends StatelessWidget {
             image: image,
             fit: BoxFit.cover,
             errorBuilder:
-                (_, _, _) =>
-                    const Image(image: placeholder, fit: BoxFit.cover),
+                (_, _, _) => const Image(image: placeholder, fit: BoxFit.cover),
           );
         },
       ),

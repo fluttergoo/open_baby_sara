@@ -4,10 +4,13 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:open_baby_sara/data/models/baby_model.dart';
+import 'package:open_baby_sara/data/repositories/activity_reposityory.dart';
 import 'package:open_baby_sara/data/repositories/baby_repository.dart';
+import 'package:open_baby_sara/data/repositories/locator.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:path/path.dart' as p;
+import 'package:shared_preferences/shared_preferences.dart';
 
 /// Firestore only completes a write when the server confirms it. Offline it is
 /// stored and sent later, so do not keep the parent waiting for that.
@@ -77,16 +80,38 @@ class BabyRepositoryImpl extends BabyRepository {
     final String? userID = _auth.currentUser?.uid;
     if (userID == null) return [];
     // Errors reach the UI: "could not load" must never look like "no babies".
-    final userMap =
-        (await _firestore.collection('users').doc(userID).get()).data();
-    final String? parentID = userMap?['parentID'] as String?;
-    if (parentID == null || parentID.isEmpty) return [];
+    final profile = await _firestore.collection('users').doc(userID).get();
+    final String? parentID = profile.data()?['parentID'] as String?;
+    if (parentID == null || parentID.isEmpty) {
+      if (profile.exists && !profile.metadata.isFromCache) {
+        await _forgetMissing(userID, {});
+      }
+      return [];
+    }
     final snapshot =
         await _firestore
             .collection('babies')
             .where('parentID', isEqualTo: parentID)
             .get();
+    // The cache may be incomplete; only the server knows who is gone.
+    if (!snapshot.metadata.isFromCache) {
+      await _forgetMissing(userID, {for (final doc in snapshot.docs) doc.id});
+    }
     return snapshot.docs.map((doc) => BabyModel.fromMap(doc.data())).toList();
+  }
+
+  static String knownBabiesKey(String userID) => 'known_babies_of_$userID';
+
+  /// Clears this phone of babies that somebody else in the family deleted, or
+  /// that this account lost access to.
+  Future<void> _forgetMissing(String userID, Set<String> current) async {
+    final prefs = await SharedPreferences.getInstance();
+    final key = knownBabiesKey(userID);
+    final known = prefs.getStringList(key) ?? const [];
+    for (final babyID in known) {
+      if (!current.contains(babyID)) await forgetBaby(babyID);
+    }
+    await prefs.setStringList(key, current.toList());
   }
 
   /// Upload image to FIRESTORE and Storage !!!
@@ -118,7 +143,41 @@ class BabyRepositoryImpl extends BabyRepository {
 
   @override
   Future<void> deleteBaby(String babyID) async {
-    await _firestore.collection('babies').doc(babyID).delete().orQueued();
+    final baby = _firestore.collection('babies').doc(babyID);
+    // The baby itself goes last: without it nobody could reach the rest, and
+    // a deletion that was interrupted can be repeated.
+    await _deleteAll(baby.collection('activities'));
+    await _deleteAll(baby.collection('deletions'));
+    try {
+      await _imageRef(babyID).delete().timeout(_timeout);
+    } on FirebaseException catch (e) {
+      if (e.code != 'object-not-found') rethrow;
+    }
+    await baby.delete().timeout(_timeout);
+    await forgetBaby(babyID);
+  }
+
+  static const _timeout = Duration(seconds: 20);
+
+  Future<void> _deleteAll(CollectionReference<Map<String, dynamic>> all) async {
+    while (true) {
+      final page = await all
+          .limit(100)
+          .get(const GetOptions(source: Source.server))
+          .timeout(_timeout);
+      if (page.docs.isEmpty) return;
+      final batch = _firestore.batch();
+      for (final doc in page.docs) {
+        batch.delete(doc.reference);
+      }
+      await batch.commit().timeout(_timeout);
+    }
+  }
+
+  @override
+  Future<void> forgetBaby(String babyID) async {
+    await getIt<ActivityRepository>().forgetBaby(babyID);
+    await (await getLocalBabyImage(babyID))?.delete();
   }
 
   /// Upload Image to JUST Storage and get URL LINK!!!
