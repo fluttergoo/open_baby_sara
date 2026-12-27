@@ -58,6 +58,7 @@
 - Feeding and sleep reminder switches on the Account page
 - Security rules for Firestore and Storage (`firestore.rules`, `storage.rules`) with tests in `test_rules/`
 - Unit tests for activity storage and summaries, and an end-to-end test in `integration_test/`
+- Invited caregivers confirm their e-mail address before they can see the family's babies
 - `--dart-define=USE_FIREBASE_EMULATOR=true` runs the app against the local Firebase emulators
 
 ### 🔁 Changed
@@ -69,6 +70,7 @@
 - Records entered offline, or refused by the server, are kept on the phone and sent again later
 - Adding a baby with a photo no longer fails when the photo cannot be uploaded
 - Caregiver invitations: joining, listing and removing a caregiver
+- A record deleted on one phone also disappears from the family's other phones
 - Milk totals no longer add up ml and oz without converting them
 - A running breastfeeding timer survives closing the app and no longer shows up as a pumping timer
 - Signing in or signing up always ends on the home page
@@ -79,6 +81,12 @@
 - One account's baby is never carried over to the next account on the same phone
 - The app asks for a rating after 10 records instead of after the first
 - Editing a record no longer changes a running feeding, pumping or sleep timer
+
+### 🔒 Security
+- Deleting a baby also deletes all of its records and its photo from the cloud and from every family phone
+- Deleting an account asks for the password (or Google) again, then deletes the profile, invitations, photos and the babies this person added
+- Only parents can delete a baby; invited caregivers can delete the ones they added themselves
+- People whose access was taken away cannot return with the old family key
 
 ### ❌ Removed
 - `flutter_datetime_picker_plus` and unused widgets

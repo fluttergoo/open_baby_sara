@@ -28,6 +28,8 @@ import 'package:open_baby_sara/main.dart' as app;
 import 'package:open_baby_sara/views/history/widgets/history_tile.dart';
 import 'package:open_baby_sara/views/onboarding/welcome_page.dart';
 
+import 'emulator.dart';
+
 const _screenshots = String.fromEnvironment('SCREENSHOT_DIR');
 
 void main() {
@@ -320,16 +322,14 @@ void main() {
     await caregivers.createCaregiver(invite);
     await getIt<UserRepository>().addCaregiverInUser(invite);
     await auth.signOut();
-    await expectLater(
-      caregivers.signUpCaregiverAndCheck(
-        'Stranger',
-        'stranger$run@example.com',
-        password,
-      ),
-      throwsA(anything),
-    );
+    final stranger = 'stranger$run@example.com';
+    await caregivers.signUpCaregiverAndCheck('Stranger', stranger, password);
+    await openVerificationLink(stranger);
+    await expectLater(caregivers.finishCaregiverSignUp(), throwsA(anything));
     expect(auth.currentUser, isNull);
     await caregivers.signUpCaregiverAndCheck('Ayşe', caregiverEmail, password);
+    await openVerificationLink(caregiverEmail);
+    expect(await caregivers.finishCaregiverSignUp(), isTrue);
     final caregiverID = auth.currentUser!.uid;
     expect((await getIt<BabyRepository>().getBabies()).single.babyID, babyID);
 

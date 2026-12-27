@@ -30,6 +30,8 @@ import 'package:open_baby_sara/widgets/custom_card.dart';
 import 'package:open_baby_sara/widgets/custom_teeth_selector.dart';
 import 'package:open_baby_sara/widgets/customize_growth_card.dart';
 
+import 'emulator.dart';
+
 const _screenshots = String.fromEnvironment('SCREENSHOT_DIR');
 const _server = GetOptions(source: Source.server);
 
@@ -552,8 +554,38 @@ void main() {
       await tester.enterText(field(2), password);
       await tapOn(
         find.widgetWithText(ElevatedButton, 'Bir Aileye Katıl'),
-        8,
+        4,
       );
+      await shot('o18b_confirm_email');
+      final confirmed = find.widgetWithText(ElevatedButton, 'Bağlantıyı açtım');
+      await tapOn(confirmed, 2);
+      expect(find.textContaining('henüz doğrulanmadı'), findsOneWidget);
+      expect(atHome(), isFalse);
+      await shot('o18c_not_confirmed');
+
+      // Signing in normally must not start a second family meanwhile.
+      await auth.signOut();
+      backToRoot();
+      await settle(4);
+      await openSignIn();
+      await signIn(helper, password, 3);
+      expect(find.textContaining('henüz katılmadınız'), findsWidgets);
+      expect(auth.currentUser, isNull);
+      await settle(4);
+      backToRoot();
+      await settle();
+
+      await openOptions();
+      await tapOn(find.text('Var olan bir aileye katıl'), 2);
+      await tester.enterText(field(0), 'Anneanne');
+      await tester.enterText(field(1), helper);
+      await tester.enterText(field(2), password);
+      await tapOn(
+        find.widgetWithText(ElevatedButton, 'Bir Aileye Katıl'),
+        4,
+      );
+      await openVerificationLink(helper);
+      await tapOn(confirmed, 8);
       expect(atHome(), isTrue, reason: 'caregiver sees the home page');
       expect(await saved('diaper'), hasLength(2));
       await shot('o19_caregiver_home');
