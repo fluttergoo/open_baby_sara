@@ -1024,9 +1024,9 @@ class _CustomFeedTrackerBottomSheetState
     final minutes = duration.inMinutes.remainder(60);
 
     if (hours > 0) {
-      return '${hours}h ${minutes}m';
+      return '$hours ${'hours_short'.tr()} $minutes ${'minutes_short'.tr()}';
     } else {
-      return '${minutes}m';
+      return '$minutes ${'minutes_short'.tr()}';
     }
   }
 

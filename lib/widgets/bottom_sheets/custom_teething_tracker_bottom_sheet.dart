@@ -395,7 +395,8 @@ class _CustomTeethingTrackerBottomSheetState
                           Divider(color: Colors.grey.shade300),
                           CustomTeethSelector(
                             onSave: (List<String> listName) {
-                              teethingIsoNumber = listName.last.toString();
+                              // Empty after tapping the chosen tooth again.
+                              teethingIsoNumber = listName.lastOrNull;
                             },
                             isShowDetailTooth: false,
                             isColor: true,

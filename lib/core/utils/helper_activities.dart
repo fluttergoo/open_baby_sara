@@ -45,7 +45,7 @@ String formatSleepDuration(List<ActivityModel> sleepActivities) {
   final duration = Duration(milliseconds: totalMillis);
   final hours = duration.inHours;
   final minutes = duration.inMinutes % 60;
-  return '${hours}h ${minutes}m';
+  return '$hours ${'hours_short'.tr()} $minutes ${'minutes_short'.tr()}';
 }
 
 String summarizeDiaperTypes(
@@ -128,15 +128,11 @@ String? getLastFeedSummary(
     final parts = <String>[];
     if (leftMs > 0) {
       final d = Duration(milliseconds: leftMs);
-      final m = d.inMinutes;
-      final s = d.inSeconds % 60;
-      parts.add('L: ${m > 0 ? '${m}m ' : ''}${s}s');
+      parts.add('L: ${_minutesSeconds(d)}');
     }
     if (rightMs > 0) {
       final d = Duration(milliseconds: rightMs);
-      final m = d.inMinutes;
-      final s = d.inSeconds % 60;
-      parts.add('R: ${m > 0 ? '${m}m ' : ''}${s}s');
+      parts.add('R: ${_minutesSeconds(d)}');
     }
     if (parts.isNotEmpty) {
       return '${parts.join(' · ')}\n$timeText';
@@ -183,10 +179,10 @@ String? getLastSleepSummary(
 
     final durationText =
         hours > 0 && minutes > 0
-            ? '${hours}h ${minutes}m'
+            ? '$hours ${'hours_short'.tr()} $minutes ${'minutes_short'.tr()}'
             : hours > 0
-            ? '${hours}h'
-            : '${minutes}m';
+            ? '$hours ${'hours_short'.tr()}'
+            : '$minutes ${'minutes_short'.tr()}';
 
     return '${context.tr('woke_up_at')} $timeText\n($durationText ${context.tr('sleep')})';
   }
@@ -203,7 +199,9 @@ String? getLastDiaperSummary(
   final timeText = formatSmartDate(last.activityDateTime, context);
   if (timeText == null) return '➕\n${context.tr('tap_to_start_only')}';
 
-  final types = (last.data['mainSelection'] ?? []).join(' & ');
+  final types = ((last.data['mainSelection'] ?? []) as List)
+      .map((type) => context.tr('$type'))
+      .join(' & ');
   return '$types \n$timeText';
 }
 
@@ -411,10 +409,10 @@ String? getLastDoctorVisitSummary(
 
   final parts = <String>[];
   if (reason.toString().isNotEmpty) {
-    parts.add('${context.tr('reason_label')}: $reason');
+    parts.add('${context.tr('reason_label')}: ${context.tr('$reason')}');
   }
   if (reaction.toString().isNotEmpty) {
-    parts.add('${context.tr('reaction_label')}: $reaction');
+    parts.add('${context.tr('reaction_label')}: ${context.tr('$reaction')}');
   }
   if (diagnosis.toString().isNotEmpty) {
     parts.add('${context.tr('diagnosis_label')}: $diagnosis');
@@ -447,8 +445,8 @@ String? getLastMedicationSummary(
       .map((med) {
         final name = med['name'] ?? '';
         final amount = med['amount'] ?? '';
-        final unit = med['unit'] ?? '';
-        return '$name: $amount $unit';
+        final unit = med['unit']?.toString() ?? '';
+        return '$name: $amount ${unit.isEmpty ? '' : context.tr(unit)}';
       })
       .join(', ');
 
@@ -478,3 +476,7 @@ String? getLastGrowthMetricSummary({
 
   return '$value $unit';
 }
+
+/// 7:05 – readable in every language.
+String _minutesSeconds(Duration d) =>
+    '${d.inMinutes}:${(d.inSeconds % 60).toString().padLeft(2, '0')}';
