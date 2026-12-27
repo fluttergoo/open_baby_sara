@@ -40,3 +40,11 @@ class GetCaregiverList extends CaregiverState {
   final List<InviteModel> caregiverList;
   GetCaregiverList({required this.caregiverList});
 }
+
+/// The invited address has to be confirmed first. [message] is worth telling.
+class CaregiverVerificationNeeded extends CaregiverState {
+  final String? message;
+  final bool isProblem;
+
+  CaregiverVerificationNeeded({this.message, this.isProblem = false});
+}

@@ -9,6 +9,7 @@ String getFirebaseAuthErrorMessage(String code) =>
       'email-already-in-use' => 'account_already_exists_message',
       'weak-password' => 'min_6_characters',
       'requires-recent-login' => 'auth_error_recent_login',
+      'too-many-requests' => 'too_many_requests',
       'network-request-failed' => 'load_error_body',
       _ => 'auth_error_generic',
     }.tr();

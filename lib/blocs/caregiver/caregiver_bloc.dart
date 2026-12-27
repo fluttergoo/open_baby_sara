@@ -1,10 +1,13 @@
 import 'package:bloc/bloc.dart';
+import 'package:easy_localization/easy_localization.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:open_baby_sara/data/repositories/locator.dart';
 import 'package:open_baby_sara/data/models/invite_model.dart';
 import 'package:open_baby_sara/data/repositories/caregiver_repository.dart';
+import 'package:open_baby_sara/data/repositories/caregiver_repository_impl.dart'
+    show NoInvitation;
 import 'package:open_baby_sara/data/repositories/user_repository.dart';
 import 'package:open_baby_sara/data/services/firebase/auth_service.dart';
 import 'package:meta/meta.dart';
@@ -52,15 +55,57 @@ class CaregiverBloc extends Bloc<CaregiverEvent, CaregiverState> {
     on<CaregiverSignUp>((event, emit) async {
       emit(CaregiverLoading());
       try {
-        await _caregiverRepository.signUpCaregiverAndCheck(
+        final joined = await _caregiverRepository.signUpCaregiverAndCheck(
           event.firstName,
           event.email,
           event.password,
+          languageCode: event.languageCode,
         );
-        emit(CaregiverSignedUp());
+        emit(joined ? CaregiverSignedUp() : CaregiverVerificationNeeded());
       } catch (e) {
         emit(CaregiverError(e.toString()));
       }
+    });
+    on<CaregiverEmailConfirmed>((event, emit) async {
+      emit(CaregiverLoading());
+      try {
+        emit(
+          await _caregiverRepository.finishCaregiverSignUp()
+              ? CaregiverSignedUp()
+              : CaregiverVerificationNeeded(
+                message: 'verify_email_waiting'.tr(),
+                isProblem: true,
+              ),
+        );
+      } on NoInvitation catch (e) {
+        emit(CaregiverError(e.toString()));
+      } catch (e) {
+        emit(
+          CaregiverVerificationNeeded(message: e.toString(), isProblem: true),
+        );
+      }
+    });
+    on<ResendCaregiverEmail>((event, emit) async {
+      emit(CaregiverLoading());
+      try {
+        await _caregiverRepository.resendVerification(
+          languageCode: event.languageCode,
+        );
+        emit(CaregiverVerificationNeeded(message: 'verify_email_sent'.tr()));
+      } catch (e) {
+        emit(
+          CaregiverVerificationNeeded(message: e.toString(), isProblem: true),
+        );
+      }
+    });
+    on<CancelCaregiverSignUp>((event, emit) async {
+      emit(CaregiverLoading());
+      try {
+        await _caregiverRepository.cancelCaregiverSignUp();
+      } catch (e) {
+        debugPrint('Could not cancel the sign-up: $e');
+      }
+      emit(CaregiverInitial());
     });
     on<CaregiverSignUpWithGoogle>((event, emit) async {
       emit(CaregiverLoading());

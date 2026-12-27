@@ -26,13 +26,25 @@ class CaregiverSignUp extends CaregiverEvent {
   final String firstName;
   final String email;
   final String password;
+  final String? languageCode;
 
   CaregiverSignUp({
+    this.languageCode,
     required this.firstName,
     required this.email,
     required this.password,
   });
 }
+
+class CaregiverEmailConfirmed extends CaregiverEvent {}
+
+class ResendCaregiverEmail extends CaregiverEvent {
+  final String? languageCode;
+
+  ResendCaregiverEmail({this.languageCode});
+}
+
+class CancelCaregiverSignUp extends CaregiverEvent {}
 
 class CaregiverSignUpWithGoogle extends CaregiverEvent {
   // These fields are optional as they will be extracted from Google account
