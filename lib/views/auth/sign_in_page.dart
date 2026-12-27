@@ -32,7 +32,7 @@ class _SignInPageState extends State<SignInPage> {
     if (_formKey.currentState!.validate()) {
       context.read<AuthBloc>().add(
         SignInWithEmailAndPassword(
-          email: _emailController.text,
+          email: _emailController.text.trim(),
           password: _passwordController.text,
         ),
       );
@@ -48,15 +48,19 @@ class _SignInPageState extends State<SignInPage> {
       body: BlocConsumer<AuthBloc, AuthState>(
         listener: (context, state) {
           if (state is Authenticated) {
+            // First leave, then greet: the message is a route of its own and
+            // must not be closed while it is still opening.
+            final navigator = Navigator.of(context);
+            final title = context.tr('welcome_back');
+            final body = context.tr('welcome_back_body');
+            navigator.popUntil((route) => route.isFirst);
             showCustomFlushbar(
-              context,
-              context.tr('welcome_back'),
-              context.tr('welcome_back_body'),
+              navigator.context,
+              title,
+              body,
               Icons.check_circle_outline,
               color: Colors.green.shade600,
             );
-
-            Navigator.popUntil(context, (route) => route.isFirst);
           } else if (state is AuthFailure) {
             showCustomFlushbar(
               context,
@@ -311,12 +315,7 @@ class _SignInPageState extends State<SignInPage> {
                                       SizedBox(height: 10.h),
                                       TextButton(
                                         onPressed: () {
-                                          Navigator.of(context).push(
-                                            MaterialPageRoute(
-                                              builder:
-                                                  (context) => SignUpPage(),
-                                            ),
-                                          );
+                                          switchAuthPage(context, const SignUpPage());
                                         },
                                         child: Text(
                                           context.tr("have_an_account"),

@@ -3,17 +3,13 @@ part of 'baby_bloc.dart';
 @immutable
 sealed class BabyEvent {}
 
-class RegisterBaby extends BabyEvent {
-  final String firstName;
+typedef NewBaby =
+    ({String id, String firstName, String gender, DateTime dateTime});
 
-  final String gender;
-  final DateTime dateTime;
+class RegisterBabies extends BabyEvent {
+  final List<NewBaby> babies;
 
-  RegisterBaby({
-    required this.firstName,
-    required this.gender,
-    required this.dateTime,
-  });
+  RegisterBabies(this.babies);
 }
 
 class LoadBabies extends BabyEvent {}
@@ -93,3 +89,6 @@ class UpdateBabyImageLocal extends BabyEvent {
 
   UpdateBabyImageLocal({required this.babyID, required this.imagePath});
 }
+
+/// Somebody else signed in, or nobody is signed in any more.
+class ForgetBabies extends BabyEvent {}

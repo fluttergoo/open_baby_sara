@@ -56,6 +56,7 @@ class BabyBloc extends Bloc<BabyEvent, BabyState> {
   }
 
   Future<String> _createBaby({
+    String? id,
     required String firstName,
     required String gender,
     required DateTime dateTime,
@@ -68,7 +69,7 @@ class BabyBloc extends Bloc<BabyEvent, BabyState> {
             .collection('users')
             .doc(user.uid)
             .get();
-    final babyID = const Uuid().v4();
+    final babyID = id ?? const Uuid().v4();
     await _babyRepository.createBaby(
       BabyModel(
         firstName: firstName,
@@ -83,15 +84,39 @@ class BabyBloc extends Bloc<BabyEvent, BabyState> {
     return babyID;
   }
 
+  late final StreamSubscription<User?> _userChanges;
+
+  @override
+  Future<void> close() {
+    _userChanges.cancel();
+    return super.close();
+  }
+
   BabyBloc() : super(BabyInitial()) {
-    on<RegisterBaby>((event, emit) async {
+    // Two families may use one phone: never carry a baby over to the next one.
+    _userChanges = FirebaseAuth.instance.authStateChanges().listen((user) {
+      if (_lastLoaded != null && _lastLoadedFor != user?.uid) {
+        add(ForgetBabies());
+      }
+    });
+    on<ForgetBabies>((event, emit) {
+      if (_lastLoadedFor == FirebaseAuth.instance.currentUser?.uid) return;
+      _lastLoaded = null;
+      _lastLoadedFor = null;
+      emit(BabyInitial());
+    });
+
+    on<RegisterBabies>((event, emit) async {
       emit(BabyLoading());
       try {
-        await _createBaby(
-          firstName: event.firstName,
-          gender: event.gender,
-          dateTime: event.dateTime,
-        );
+        for (final baby in event.babies) {
+          await _createBaby(
+            id: baby.id,
+            firstName: baby.firstName,
+            gender: baby.gender,
+            dateTime: baby.dateTime,
+          );
+        }
         emit(BabySuccess());
       } catch (e) {
         emit(BabyFailure(e.toString()));

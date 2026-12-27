@@ -26,7 +26,11 @@ class BabyRepositoryImpl extends BabyRepository {
 
   @override
   Future<void> createBaby(BabyModel baby) async {
-    await _firestore.collection("babies").doc(baby.babyID).set(baby.toMap());
+    await _firestore
+        .collection("babies")
+        .doc(baby.babyID)
+        .set(baby.toMap())
+        .orQueued();
   }
 
   @override

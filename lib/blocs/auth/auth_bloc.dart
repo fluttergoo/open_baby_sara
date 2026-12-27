@@ -20,6 +20,23 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
   final AuthService _authService = getIt<AuthService>();
   final UserRepository _userRepository = getIt<UserRepository>();
 
+  Future<UserModel> _createProfile(User user, {String? firstName}) async {
+    final displayName = user.displayName?.trim().split(' ').first ?? '';
+    final email = user.email ?? '';
+    final userModel = UserModel(
+      userID: user.uid,
+      email: email,
+      parentID: const Uuid().v4(),
+      firstName:
+          firstName ??
+          (displayName.isNotEmpty ? displayName : email.split('@').first),
+      caregivers: [],
+      createdAt: DateTime.now(),
+    );
+    await _userRepository.createUserInFireStore(userModel);
+    return userModel;
+  }
+
   AuthBloc() : super(AuthInitial()) {
     on<RegisterUser>((event, emit) async {
       emit(AuthLoading());
@@ -29,19 +46,16 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
           event.password,
         );
         if (user != null) {
-          final userModel = UserModel(
-            userID: user.uid,
-            email: event.email,
-            parentID: Uuid().v4(),
-            firstName: event.firstname,
-            caregivers: [],
-            createdAt: DateTime.now(),
+          emit(
+            Authenticated(
+              userModel: await _createProfile(user, firstName: event.firstname),
+            ),
           );
-          await _userRepository.createUserInFireStore(userModel);
-          emit(Authenticated(userModel: userModel));
         } else {
           emit(AuthFailure('auth_error_generic'.tr()));
         }
+      } on FirebaseAuthException catch (e) {
+        emit(AuthFailure(getFirebaseAuthErrorMessage(e.code)));
       } catch (e) {
         debugPrint('Registration failed: $e');
         emit(AuthFailure('auth_error_generic'.tr()));
@@ -58,13 +72,12 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
         final user = FirebaseAuth.instance.currentUser;
         if (user != null) {
           await Future.delayed(Duration(milliseconds: 300));
-          final userModel = await _userRepository.getCurrentUser();
-
-          emit(
-            userModel != null
-                ? Authenticated(userModel: userModel)
-                : AuthFailure('auth_error_no_user'.tr()),
-          );
+          // Signing up can stop halfway (account made, profile refused or
+          // offline). Without this the parent could never get in again.
+          final userModel =
+              await _userRepository.getCurrentUser() ??
+              await _createProfile(user);
+          emit(Authenticated(userModel: userModel));
         } else {
           emit(AuthFailure('auth_error_no_user'.tr()));
         }
@@ -115,18 +128,7 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
           debugPrint(
             'AuthBloc: User not found in Firestore, creating new user...',
           );
-          final displayName = user.displayName ?? 'User';
-          final firstName = displayName.split(' ').first;
-
-          userModel = UserModel(
-            userID: user.uid,
-            email: user.email ?? '',
-            parentID: Uuid().v4(),
-            firstName: firstName,
-            caregivers: [],
-            createdAt: DateTime.now(),
-          );
-          await _userRepository.createUserInFireStore(userModel);
+          userModel = await _createProfile(user);
           debugPrint('AuthBloc: New user created in Firestore');
         } else {
           debugPrint('AuthBloc: Existing user found in Firestore');
@@ -143,14 +145,12 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
         debugPrint('AuthBloc: Google Sign-In Error: ${e.toString()}');
         debugPrint('AuthBloc: Stack trace: $stackTrace');
         // Provide a more user-friendly error message
-        String errorMessage = 'Google Sign-In Error: ${e.toString()}';
+        String errorMessage = 'auth_error_generic'.tr();
         if (e.toString().contains('network') ||
             e.toString().contains('connection')) {
-          errorMessage =
-              'Network error. Please check your internet connection and try again.';
+          errorMessage = 'load_error_body'.tr();
         } else if (e.toString().contains('cancelled') ||
             e.toString().contains('cancel')) {
-          errorMessage = 'Sign-in was cancelled.';
           emit(Unauthenticated());
           return;
         }
@@ -201,7 +201,8 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
         await _userRepository.forgotPassword(event.email);
         emit(ForgotPasswordSuccess());
       } catch (e) {
-        emit(AuthFailure('Error $e'));
+        debugPrint('Password reset failed: $e');
+        emit(AuthFailure('auth_error_generic'.tr()));
       }
     });
   }

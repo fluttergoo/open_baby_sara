@@ -58,7 +58,10 @@ Route<dynamic> generateRoute(RouteSettings settings) {
     case AppRoutes.caregiverSignin:
       return MaterialPageRoute(builder: (_) => CaregiverSignInPage());
     case AppRoutes.signinOptions:
-      return MaterialPageRoute(builder: (_) => SignInOptionsPage());
+      return MaterialPageRoute(
+        settings: settings,
+        builder: (_) => SignInOptionsPage(),
+      );
     case AppRoutes.addCaregiver:
       return MaterialPageRoute(builder: (_) => AddCaregiver());
     case AppRoutes.signup:
@@ -92,4 +95,13 @@ Route<dynamic> generateRoute(RouteSettings settings) {
                 const Scaffold(body: Center(child: Text('404 Page Not Found'))),
       );
   }
+}
+
+/// Sign in and sign up react to the same events, so only one of them may be
+/// open: going from one to the other replaces it (and any message on top).
+void switchAuthPage(BuildContext context, Widget page) {
+  Navigator.of(context).pushAndRemoveUntil(
+    MaterialPageRoute(builder: (_) => page),
+    (route) => route.isFirst || route.settings.name == AppRoutes.signinOptions,
+  );
 }

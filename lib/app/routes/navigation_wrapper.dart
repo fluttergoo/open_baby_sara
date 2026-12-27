@@ -47,12 +47,18 @@ class _NavigationWrapperState extends State<NavigationWrapper>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    // Whoever signs in starts at home, not at the last person's open tab.
+    context.read<BottomNavBloc>().add(NavItemSelected(2));
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       context.read<BabyBloc>().add(LoadBabies());
       // Request notification permission for users who missed the onboarding
       // screen (existing users, Google sign-in users, etc.).
-      _ensureNotificationPermission();
+      // While somebody is still signing up, this page is already built below
+      // the sign-up pages, and those ask for the permission themselves.
+      if (ModalRoute.of(context)?.isCurrent ?? true) {
+        _ensureNotificationPermission();
+      }
     });
     getIt<AnalyticsService>().logScreenView('ActivityPage');
     checkAppUpdate(context);

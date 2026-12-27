@@ -25,7 +25,8 @@ class _WelcomePageState extends State<WelcomePage> {
   final introKey = GlobalKey<IntroductionScreenState>();
 
   void _onIntroEnd(context) {
-    Navigator.of(context).pushReplacementNamed(AppRoutes.signinOptions);
+    // Keep the root route: it turns into the home page after signing in.
+    Navigator.of(context).pushNamed(AppRoutes.signinOptions);
   }
 
   Widget _buildImage(String assetName, [double width = 200]) {

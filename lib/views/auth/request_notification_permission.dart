@@ -46,44 +46,54 @@ class _RequestNotificationPermissionState
               mainAxisAlignment: MainAxisAlignment.center,
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                const Spacer(),
-                Image.asset(
-                  'assets/images/reminder_logo.png',
-                  fit: BoxFit.fitWidth,
-                  width: 200.w,
-                  height: 200.h,
+                // Scrolls when the texts are long or the screen is small, so
+                // the buttons below can always be reached.
+                Expanded(
+                  child: Center(
+                    child: SingleChildScrollView(
+                      child: Column(
+                        children: [
+                          Image.asset(
+                            'assets/images/reminder_logo.png',
+                            fit: BoxFit.fitWidth,
+                            width: 150.w,
+                            height: 150.h,
+                          ),
+                          SizedBox(height: 16.h),
+                          Text(
+                            context.tr('do_not_miss_a_moment'),
+                            textAlign: TextAlign.center,
+                            style: Theme.of(context).textTheme.headlineLarge,
+                          ),
+                          SizedBox(height: 16.h),
+                          Text(
+                            context.tr('get_gentle_reminders'),
+                            textAlign: TextAlign.center,
+                            style: Theme.of(context).textTheme.titleMedium,
+                          ),
+                          SizedBox(height: 32.h),
+
+                          // Feature chips
+                          _FeatureChip(
+                            emoji: '🌙',
+                            label: context.tr('notif_sleep_reminders'),
+                          ),
+                          SizedBox(height: 8.h),
+                          _FeatureChip(
+                            emoji: '🍼',
+                            label: context.tr('notif_feed_reminders'),
+                          ),
+                          SizedBox(height: 8.h),
+                          _FeatureChip(
+                            emoji: '🌟',
+                            label: context.tr('notif_milestone_notifications'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
                 ),
                 SizedBox(height: 16.h),
-                Text(
-                  context.tr('do_not_miss_a_moment'),
-                  textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.headlineLarge,
-                ),
-                SizedBox(height: 16.h),
-                Text(
-                  context.tr('get_gentle_reminders'),
-                  textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-                SizedBox(height: 32.h),
-
-                // Feature chips
-                _FeatureChip(
-                  emoji: '🌙',
-                  label: context.tr('notif_sleep_reminders'),
-                ),
-                SizedBox(height: 8.h),
-                _FeatureChip(
-                  emoji: '🍼',
-                  label: context.tr('notif_feed_reminders'),
-                ),
-                SizedBox(height: 8.h),
-                _FeatureChip(
-                  emoji: '🌟',
-                  label: context.tr('notif_milestone_notifications'),
-                ),
-
-                const Spacer(),
 
                 // Allow button
                 ElevatedButton(
@@ -95,23 +105,24 @@ class _RequestNotificationPermissionState
                       borderRadius: BorderRadius.circular(16.r),
                     ),
                   ),
-                  child: _isLoading
-                      ? SizedBox(
-                          height: 22.h,
-                          width: 22.w,
-                          child: const CircularProgressIndicator(
-                            color: Colors.white,
-                            strokeWidth: 2,
+                  child:
+                      _isLoading
+                          ? SizedBox(
+                            height: 22.h,
+                            width: 22.w,
+                            child: const CircularProgressIndicator(
+                              color: Colors.white,
+                              strokeWidth: 2,
+                            ),
+                          )
+                          : Text(
+                            context.tr('allow_notifications'),
+                            style: TextStyle(
+                              fontSize: 16.sp,
+                              fontWeight: FontWeight.bold,
+                              color: Colors.white,
+                            ),
                           ),
-                        )
-                      : Text(
-                          context.tr('allow_notifications'),
-                          style: TextStyle(
-                            fontSize: 16.sp,
-                            fontWeight: FontWeight.bold,
-                            color: Colors.white,
-                          ),
-                        ),
                 ),
 
                 SizedBox(height: 12.h),
@@ -121,10 +132,7 @@ class _RequestNotificationPermissionState
                   onPressed: _isLoading ? null : _navigateHome,
                   child: Text(
                     context.tr('skip'),
-                    style: TextStyle(
-                      fontSize: 14.sp,
-                      color: Colors.grey[600],
-                    ),
+                    style: TextStyle(fontSize: 14.sp, color: Colors.grey[600]),
                   ),
                 ),
 

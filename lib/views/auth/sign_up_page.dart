@@ -1,5 +1,6 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
+import 'package:open_baby_sara/app/routes/app_router.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:open_baby_sara/data/repositories/locator.dart';
 import 'package:open_baby_sara/data/services/firebase/analytics_service.dart';
@@ -84,19 +85,16 @@ class _SignUpPageState extends State<SignUpPage> {
             ).push(MaterialPageRoute(builder: (context) => BabySignUpPage()));
           } else if (state is UserAlreadyExists) {
             // User already exists, redirect to sign in page
+            final navigator = Navigator.of(context);
+            final title = context.tr('account_already_exists');
+            final body = context.tr('account_already_exists_message');
+            switchAuthPage(context, const SignInPage());
             showCustomFlushbar(
-              context,
-              context.tr('account_already_exists'),
-              context.tr('account_already_exists_message'),
+              navigator.context,
+              title,
+              body,
               Icons.info_outline,
             );
-            
-            // Navigate to sign in page after a short delay
-            Future.delayed(Duration(milliseconds: 500), () {
-              Navigator.of(context).pushReplacement(
-                MaterialPageRoute(builder: (context) => const SignInPage()),
-              );
-            });
           } else if (state is AuthFailure) {
             showCustomFlushbar(
               context,
@@ -337,12 +335,7 @@ class _SignUpPageState extends State<SignUpPage> {
                                 SizedBox(height: 10.h),
                                 TextButton(
                                   onPressed: () {
-                                    Navigator.of(context).push(
-                                      MaterialPageRoute(
-                                        builder:
-                                            (context) => const SignInPage(),
-                                      ),
-                                    );
+                                    switchAuthPage(context, const SignInPage());
                                   },
                                   child: Text(
                                     context.tr(

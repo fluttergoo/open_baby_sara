@@ -12,16 +12,11 @@ class AuthService implements AuthBase {
     String email,
     String password,
   ) async {
-    try {
-      final result = await _firebaseAuth.createUserWithEmailAndPassword(
-        email: email,
-        password: password,
-      );
-      return result.user;
-    } catch (e) {
-      debugPrint(e.toString());
-      return null;
-    }
+    final result = await _firebaseAuth.createUserWithEmailAndPassword(
+      email: email,
+      password: password,
+    );
+    return result.user;
   }
 
   @override

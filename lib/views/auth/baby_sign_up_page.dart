@@ -9,7 +9,7 @@ import 'package:open_baby_sara/widgets/custom_birthdate_picker.dart';
 import 'package:open_baby_sara/widgets/custom_gender_selector.dart';
 import 'package:open_baby_sara/widgets/custom_text_form_field.dart';
 import 'package:gender_picker/source/enums.dart';
-import 'package:intl/intl.dart';
+import 'package:uuid/uuid.dart';
 
 class BabySignUpPage extends StatefulWidget {
   const BabySignUpPage({super.key});
@@ -31,6 +31,8 @@ class _BabySignUpPageState extends State<BabySignUpPage> {
   void addNewBaby() {
     setState(() {
       babies.add({
+        // Saving again after an error must not add the same baby twice.
+        'id': const Uuid().v4(),
         'nameController': TextEditingController(),
         'birthController': TextEditingController(),
         'gender': null,
@@ -58,26 +60,18 @@ class _BabySignUpPageState extends State<BabySignUpPage> {
     }
 
     if (_formKey.currentState!.validate()) {
-      final babiesData =
-          babies.map((baby) {
-            return {
-              'name': baby['nameController'].text,
-              'birthDate': baby['birthController'].text,
-              'gender': baby['gender'],
-            };
-          }).toList();
       final dateFormat = DateFormat('M/d/yyyy');
-      for (var baby in babiesData) {
-        final parsedDate = dateFormat.parse(baby['birthDate']);
-
-        context.read<BabyBloc>().add(
-          RegisterBaby(
-            firstName: baby['name'].toString(),
-            gender: getGenderString(baby['gender']),
-            dateTime: parsedDate,
-          ),
-        );
-      }
+      context.read<BabyBloc>().add(
+        RegisterBabies([
+          for (final baby in babies)
+            (
+              id: baby['id'] as String,
+              firstName: baby['nameController'].text.trim() as String,
+              gender: getGenderString(baby['gender']),
+              dateTime: dateFormat.parse(baby['birthController'].text),
+            ),
+        ]),
+      );
     }
   }
 

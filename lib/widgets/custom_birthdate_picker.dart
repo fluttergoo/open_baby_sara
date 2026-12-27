@@ -43,6 +43,9 @@ class _BirthdayFieldState extends State<BirthdayField> {
     return TextFormField(
       controller: widget.controller,
       readOnly: true,
+      validator:
+          (value) =>
+              value == null || value.isEmpty ? context.tr('required') : null,
       onTap: () => _showBottomDatePicker(context),
       style: Theme.of(
         context,
@@ -75,6 +78,7 @@ class _BirthdayFieldState extends State<BirthdayField> {
         hintText: context.tr("select_your_birthdate"),
         labelStyle: TextStyle(fontSize: 14.sp),
         hintStyle: TextStyle(fontSize: 14.sp),
+        errorStyle: TextStyle(fontSize: 12.sp),
         suffixIcon: const Icon(Icons.calendar_month),
         border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
       ),
