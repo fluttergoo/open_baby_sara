@@ -14,7 +14,7 @@ class ReviewService {
   static const String _lastReviewRequestTimestampKey =
       'lastReviewRequestTimestamp';
   static const List<int> _reviewThresholds = [
-    1,
+    // Not after the very first record: let parents get to know the app.
     10,
     25,
     50,
