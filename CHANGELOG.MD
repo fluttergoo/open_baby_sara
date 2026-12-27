@@ -71,6 +71,13 @@
 - Caregiver invitations: joining, listing and removing a caregiver
 - Milk totals no longer add up ml and oz without converting them
 - A running breastfeeding timer survives closing the app and no longer shows up as a pumping timer
+- Signing in or signing up always ends on the home page
+- Accounts whose sign-up stopped halfway can sign in; their profile is completed
+- The notification page can be left on every screen size and in every language
+- A missing birth date and an address that is already in use are explained
+- Saving babies again after an error no longer adds them twice
+- One account's baby is never carried over to the next account on the same phone
+- The app asks for a rating after 10 records instead of after the first
 - Editing a record no longer changes a running feeding, pumping or sleep timer
 
 ### ❌ Removed
