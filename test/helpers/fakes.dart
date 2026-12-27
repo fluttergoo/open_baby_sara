@@ -28,6 +28,7 @@ ActivityModel record(
 /// An in-memory cloud that can be switched off.
 class FakeCloud extends ActivityService {
   final Map<String, ActivityModel> docs = {};
+  final Map<String, DateTime> deletions = {};
   bool offline = false;
 
   /// Runs while an upload is on its way.
@@ -51,6 +52,19 @@ class FakeCloud extends ActivityService {
   Future<void> deleteActivityFromFirebase(String babyID, String id) async {
     _check();
     docs.remove(id);
+    deletions[id] = DateTime.now();
+  }
+
+  @override
+  Future<Map<String, DateTime>> fetchDeletionsSince(
+    String babyID,
+    DateTime since,
+  ) async {
+    _check();
+    return {
+      for (final d in deletions.entries)
+        if (d.value.isAfter(since)) d.key: d.value,
+    };
   }
 
   @override

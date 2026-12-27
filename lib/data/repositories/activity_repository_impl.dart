@@ -198,6 +198,22 @@ class ActivityRepositoryImpl extends ActivityRepository {
     _syncInBackground();
   }
 
+  @override
+  Future<void> forgetBaby(String babyID) => _serialized(() async {
+    await database.delete(
+      'activities',
+      where: 'babyID = ?',
+      whereArgs: [babyID],
+    );
+    // Sync time, unfinished notes and so on: `<name>_<babyID>`.
+    final prefs = await SharedPreferences.getInstance();
+    for (final key in prefs.getKeys().toList()) {
+      if (key.endsWith('_$babyID') || prefs.get(key) == babyID) {
+        await prefs.remove(key);
+      }
+    }
+  });
+
   // ─── Update ───────────────────────────────────────────────────────────────
 
   @override
@@ -292,12 +308,30 @@ class ActivityRepositoryImpl extends ActivityRepository {
         lastSync.millisecondsSinceEpoch == 0
             ? lastSync
             : lastSync.subtract(_pullOverlap);
+    // Deletions first: a record that was brought back afterwards is then part
+    // of the activities below.
+    final deletions = await _activityService.fetchDeletionsSince(babyID, since);
     final remoteActivities = await _activityService.fetchActivitiesSince(
       babyID,
       since,
     );
 
     var newest = lastSync;
+    for (final MapEntry(key: activityID, value: deletedAt)
+        in deletions.entries) {
+      if (deletedAt.isAfter(newest)) newest = deletedAt;
+      // Something entered here after the deletion must not get lost.
+      await database.delete(
+        'activities',
+        where:
+            'activityID = ? AND babyID = ? AND (isSynced = 1 OR updatedAt < ?)',
+        whereArgs: [
+          activityID,
+          babyID,
+          deletedAt.subtract(_clockTolerance).toIso8601String(),
+        ],
+      );
+    }
     for (final remote in remoteActivities) {
       if (remote.updatedAt.isAfter(newest)) newest = remote.updatedAt;
 

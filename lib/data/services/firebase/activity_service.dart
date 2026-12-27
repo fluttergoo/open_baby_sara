@@ -5,6 +5,12 @@ abstract class ActivityService {
 
   Future<ActivityModel?> getActivity(String babyID, String activityID);
   Future<void> deleteActivityFromFirebase(String babyID, String activityID);
+
+  /// Records of [babyID] that any family member deleted after [since].
+  Future<Map<String, DateTime>> fetchDeletionsSince(
+    String babyID,
+    DateTime since,
+  );
   Future<void> updateActivity(ActivityModel activityModel);
 
   /// Fetches all activities for [babyID] that were updated after [since].

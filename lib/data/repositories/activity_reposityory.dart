@@ -32,4 +32,7 @@ abstract class ActivityRepository {
   });
   Future<void> deleteActivity(String babyID, String activityID);
   Future<void> updateActivity(ActivityModel activityModel);
+
+  /// Removes everything about [babyID] from this phone only.
+  Future<void> forgetBaby(String babyID);
 }

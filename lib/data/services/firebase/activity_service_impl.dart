@@ -13,6 +13,9 @@ class ActivityServiceImpl extends ActivityService {
   CollectionReference<Map<String, dynamic>> _activities(String babyID) =>
       _firestore.collection('babies').doc(babyID).collection('activities');
 
+  CollectionReference<Map<String, dynamic>> _deletions(String babyID) =>
+      _firestore.collection('babies').doc(babyID).collection('deletions');
+
   @override
   Future<void> uploadActivity(ActivityModel activityModel) {
     return _activities(activityModel.babyID)
@@ -35,7 +38,34 @@ class ActivityServiceImpl extends ActivityService {
 
   @override
   Future<void> deleteActivityFromFirebase(String babyID, String activityID) {
-    return _activities(babyID).doc(activityID).delete().timeout(_timeout);
+    final batch =
+        _firestore.batch()
+          ..delete(_activities(babyID).doc(activityID))
+          ..set(_deletions(babyID).doc(activityID), {
+            'deletedAt': FieldValue.serverTimestamp(),
+          });
+    return batch.commit().timeout(_timeout);
+  }
+
+  @override
+  Future<Map<String, DateTime>> fetchDeletionsSince(
+    String babyID,
+    DateTime since,
+  ) async {
+    try {
+      final snapshot = await _deletions(babyID)
+          .where('deletedAt', isGreaterThan: Timestamp.fromDate(since))
+          .get(const GetOptions(source: Source.server))
+          .timeout(_timeout);
+      return {
+        for (final d in snapshot.docs)
+          d.id: (d.data()['deletedAt'] as Timestamp).toDate(),
+      };
+    } on FirebaseException catch (e) {
+      // Security rules older than this app: the records themselves still sync.
+      if (e.code == 'permission-denied') return {};
+      rethrow;
+    }
   }
 
   @override

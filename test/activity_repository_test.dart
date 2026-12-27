@@ -124,6 +124,47 @@ void main() {
     expect(cloud.docs.keys, ['during']);
   });
 
+  test('a record deleted on another phone disappears here too', () async {
+    cloud.docs['a'] = record('a');
+    cloud.docs['b'] = record('b');
+    await repository.pullFromFirestore('baby');
+    expect(await localIds(), {'a', 'b'});
+
+    await cloud.deleteActivityFromFirebase('baby', 'a');
+    await repository.fullSync('baby');
+    expect(await localIds(), {'b'});
+    expect(cloud.docs.keys, ['b']);
+  });
+
+  test('a record brought back after its deletion stays', () async {
+    cloud.docs['a'] = record('a');
+    await repository.pullFromFirestore('baby');
+    await cloud.deleteActivityFromFirebase('baby', 'a');
+    cloud.docs['a'] = record('a', updatedAt: DateTime.now());
+    await repository.fullSync('baby');
+    await repository.fullSync('baby');
+    expect(await localIds(), {'a'});
+  });
+
+  test('an edit that is newer than the deletion is not lost', () async {
+    cloud.deletions['a'] = DateTime.now().subtract(const Duration(hours: 1));
+    await repository.saveLocallyActivity(
+      record('a', updatedAt: DateTime.now()),
+    );
+    await repository.fullSync('baby');
+    expect(await localIds(), {'a'});
+    expect(cloud.docs.keys, ['a']);
+  });
+
+  test('forgetting a baby leaves other babies alone', () async {
+    await repository.saveLocallyActivity(record('a'));
+    await repository.saveLocallyActivity(
+      record('b').copyWith(babyID: 'sibling'),
+    );
+    await repository.forgetBaby('baby');
+    expect(await localIds(), {'b'});
+  });
+
   group('history', () {
     late HistoryCubit cubit;
     final now = DateTime.now();
