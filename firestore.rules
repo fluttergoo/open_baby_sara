@@ -31,23 +31,40 @@ service cloud.firestore {
       return request.resource.data.get(field, null) == resource.data.get(field, null);
     }
 
+    // Anybody can type somebody else's address when signing up; only a
+    // verified one proves that the invitation was meant for them.
+    function verifiedAs(email) {
+      return signedIn()
+        && request.auth.token.email == email
+        && request.auth.token.email_verified == true;
+    }
+
+    // Once a family has invited somebody, its key is no longer a secret. From
+    // then on only the owner may use it without an invitation.
+    function mayStartFamily(parentID) {
+      let family = /databases/$(database)/documents/families/$(parentID);
+      return !exists(family) || get(family).data.owner == request.auth.uid;
+    }
+
     // A caregiver may only join a family with an invitation sent to the e-mail
     // address they are signed in with.
     function hasValidInvite(inviteID, parentID) {
       let invite = get(/databases/$(database)/documents/invites/$(inviteID)).data;
-      return invite.receiverEmail == request.auth.token.email
+      return verifiedAs(invite.receiverEmail)
         && invite.parentID == parentID
         && invite.status == 'pending';
     }
 
     match /users/{uid} {
-      allow get: if isSelf(uid);
+      // A parent has to be able to see that a caregiver's account is gone.
+      allow get: if isSelf(uid) || (signedIn() && resource == null);
 
       allow create: if isSelf(uid)
         && request.resource.data.userID == uid
         && request.resource.data.get('revoked', false) == false
-        && (!('inviteID' in request.resource.data)
-          || hasValidInvite(request.resource.data.inviteID, request.resource.data.parentID));
+        && ('inviteID' in request.resource.data
+          ? hasValidInvite(request.resource.data.inviteID, request.resource.data.parentID)
+          : mayStartFamily(request.resource.data.parentID));
 
       // Nobody may move themselves into another family.
       allow update: if isSelf(uid)
@@ -74,13 +91,23 @@ service cloud.firestore {
         && request.resource.data.revoked == true;
 
       // Kept for app versions <= 1.5.0, which delete the caregiver document.
-      allow delete: if mayRemove();
+      // People may always delete their own profile.
+      allow delete: if isSelf(uid) || mayRemove();
+    }
+
+    match /families/{parentID} {
+      allow get: if inFamily(parentID);
+      allow create: if inFamily(parentID)
+        && !('inviteID' in me())
+        && request.resource.data.keys().hasOnly(['owner'])
+        && request.resource.data.owner == request.auth.uid;
+      allow delete: if signedIn() && resource.data.owner == request.auth.uid;
     }
 
     match /invites/{inviteID} {
       allow read: if signedIn()
         && (resource.data.senderID == request.auth.uid
-          || resource.data.receiverEmail == request.auth.token.email);
+          || verifiedAs(resource.data.receiverEmail));
 
       allow create: if signedIn()
         && request.resource.data.senderID == request.auth.uid
@@ -88,8 +115,7 @@ service cloud.firestore {
         && request.resource.data.receiverEmail is string
         && inFamily(request.resource.data.parentID);
 
-      allow update: if signedIn()
-        && resource.data.receiverEmail == request.auth.token.email
+      allow update: if verifiedAs(resource.data.receiverEmail)
         && resource.data.status == 'pending'
         && request.resource.data.status == 'active'
         && request.resource.data.acceptedBy == request.auth.uid
@@ -98,11 +124,15 @@ service cloud.firestore {
 
       allow delete: if signedIn()
         && (resource.data.senderID == request.auth.uid
-          || resource.data.receiverEmail == request.auth.token.email);
+          || verifiedAs(resource.data.receiverEmail));
     }
 
     match /babies/{babyID} {
-      allow read, delete: if inFamily(resource.data.parentID);
+      allow read: if inFamily(resource.data.parentID);
+
+      // Invited caregivers help with the baby, but may not remove it.
+      allow delete: if inFamily(resource.data.parentID)
+        && (resource.data.userID == request.auth.uid || !('inviteID' in me()));
 
       allow create: if inFamily(request.resource.data.parentID)
         && request.resource.data.userID == request.auth.uid
@@ -111,14 +141,25 @@ service cloud.firestore {
       allow update: if inFamily(resource.data.parentID)
         && unchanged('parentID')
         && unchanged('babyID')
-        && unchanged('userID');
+        // Parents take over the babies of a caregiver who leaves.
+        && (unchanged('userID')
+          || (request.resource.data.userID == request.auth.uid && !('inviteID' in me())));
+
+      function babyInFamily() {
+        return signedIn()
+          && inFamily(get(/databases/$(database)/documents/babies/$(babyID)).data.parentID);
+      }
+
+      // Tells the family's other phones which records to remove. Holds
+      // nothing about the record itself.
+      match /deletions/{activityID} {
+        allow read, delete: if babyInFamily();
+        allow create, update: if babyInFamily()
+          && request.resource.data.keys().hasOnly(['deletedAt'])
+          && request.resource.data.deletedAt == request.time;
+      }
 
       match /activities/{activityID} {
-        function babyInFamily() {
-          return signedIn()
-            && inFamily(get(/databases/$(database)/documents/babies/$(babyID)).data.parentID);
-        }
-
         allow read, delete: if babyInFamily();
         allow create, update: if babyInFamily()
           && request.resource.data.babyID == babyID

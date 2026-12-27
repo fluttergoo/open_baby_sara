@@ -5,7 +5,8 @@ import {
   assertFails, assertSucceeds, initializeTestEnvironment,
 } from '@firebase/rules-unit-testing';
 import {
-  arrayUnion, collection, deleteDoc, doc, getDoc, getDocs, query, setDoc,
+  arrayUnion, collection, deleteDoc, doc, getDoc, getDocs, query,
+  serverTimestamp, setDoc,
   updateDoc, where, writeBatch,
 } from 'firebase/firestore';
 
@@ -18,7 +19,8 @@ const invite = (extra = {}) => ({
   caregiverID: 'inv1', senderID: 'mom', receiverEmail: 'dad@x.com',
   parentID: 'FAM', status: 'pending', firstName: 'Dad', ...extra,
 });
-const as = (uid) => env.authenticatedContext(uid, { email: `${uid}@x.com` }).firestore();
+const as = (uid, email_verified = true) =>
+  env.authenticatedContext(uid, { email: `${uid}@x.com`, email_verified }).firestore();
 
 before(async () => {
   env = await initializeTestEnvironment({
@@ -115,7 +117,6 @@ test('invited caregiver joins and gets access; parent can revoke', async () => {
   await assertFails(babies(dad, 'FAM'));
   await assertFails(babies(dad, ''));
   await assertFails(updateDoc(doc(dad, 'users/dad'), { parentID: 'FAM', revoked: false }));
-  await assertFails(deleteDoc(doc(dad, 'users/dad')));
 });
 
 test('invitation cannot be used by someone else or for another family', async () => {
@@ -128,4 +129,78 @@ test('old app versions: parent removes legacy caregiver, caregiver cannot remove
   await assertFails(deleteDoc(doc(as('oldcg'), 'users/mom')));
   await assertSucceeds(updateDoc(doc(as('mom'), 'users/mom'), { caregivers: [] }));
   await assertSucceeds(deleteDoc(doc(as('mom'), 'users/oldcg')));
+});
+
+test('an unverified address cannot see or use the invitation', async () => {
+  const dad = as('dad', false);
+  await assertFails(getDoc(doc(dad, 'invites/inv1')));
+  await assertFails(getDocs(query(collection(dad, 'invites'), where('receiverEmail', '==', 'dad@x.com'))));
+  await assertFails(join(dad, 'dad'));
+});
+
+test('a removed caregiver cannot come back with the family key', async () => {
+  const mom = as('mom');
+  await assertSucceeds(setDoc(doc(mom, 'families/FAM'), { owner: 'mom' }));
+  await assertSucceeds(getDoc(doc(mom, 'families/FAM')));
+  const dad = as('dad');
+  await assertSucceeds(join(dad, 'dad'));
+  await assertFails(setDoc(doc(dad, 'families/FAM'), { owner: 'dad' }));
+  await assertFails(deleteDoc(doc(dad, 'families/FAM')));
+  await assertSucceeds(updateDoc(doc(mom, 'users/dad'), { parentID: '', revoked: true }));
+  await assertSucceeds(deleteDoc(doc(dad, 'users/dad')));
+  await assertFails(setDoc(doc(dad, 'users/dad'), user('dad', 'FAM')));
+  await assertFails(join(dad, 'dad'));
+  await assertFails(setDoc(doc(as('dad2'), 'users/dad2'), user('dad2', 'FAM')));
+  await assertSucceeds(setDoc(doc(dad, 'users/dad'), user('dad', 'OWN')));
+});
+
+test('families cannot be claimed by outsiders', async () => {
+  await assertFails(setDoc(doc(as('stranger'), 'families/FAM'), { owner: 'stranger' }));
+  await assertFails(setDoc(doc(as('mom'), 'families/FAM'), { owner: 'stranger' }));
+});
+
+test('deletions are shared inside the family only', async () => {
+  const mom = as('mom');
+  const b = writeBatch(mom);
+  b.delete(doc(mom, 'babies/b1/activities/a1'));
+  b.set(doc(mom, 'babies/b1/deletions/a1'), { deletedAt: serverTimestamp() });
+  await assertSucceeds(b.commit());
+  const recent = (db) => getDocs(query(collection(db, 'babies/b1/deletions'), where('deletedAt', '>', new Date(0))));
+  await assertSucceeds(recent(as('oldcg')));
+  await assertFails(recent(as('stranger')));
+  await assertFails(setDoc(doc(mom, 'babies/b1/deletions/a2'), { deletedAt: serverTimestamp(), note: 'x' }));
+  await assertFails(setDoc(doc(as('stranger'), 'babies/b1/deletions/a2'), { deletedAt: serverTimestamp() }));
+});
+
+test('an invited caregiver cannot delete the baby; a parent can delete everything', async () => {
+  const dad = as('dad');
+  await assertSucceeds(join(dad, 'dad'));
+  await assertFails(deleteDoc(doc(dad, 'babies/b1')));
+  const mom = as('mom');
+  await assertSucceeds(deleteDoc(doc(mom, 'babies/b1')));
+  await assertSucceeds(deleteDoc(doc(mom, 'users/mom')));
+  await assertSucceeds(getDoc(doc(as('oldcg'), 'users/mom')));
+  await assertFails(deleteDoc(doc(as('stranger'), 'users/oldcg')));
+});
+
+test('parents take over the babies of a caregiver who leaves', async () => {
+  const dad = as('dad');
+  await assertSucceeds(join(dad, 'dad'));
+  await assertSucceeds(setDoc(doc(dad, 'babies/b2'), { babyID: 'b2', userID: 'dad', parentID: 'FAM', firstName: 'Can' }));
+  await assertFails(updateDoc(doc(dad, 'babies/b1'), { userID: 'dad' }));
+  await assertFails(updateDoc(doc(as('mom'), 'babies/b2'), { userID: 'stranger' }));
+  await assertSucceeds(updateDoc(doc(as('mom'), 'babies/b2'), { userID: 'mom' }));
+  await assertFails(deleteDoc(doc(dad, 'babies/b2')));
+});
+
+test('a hundred records can be deleted at once', async () => {
+  const db = as('mom');
+  const fill = writeBatch(db);
+  const clear = writeBatch(db);
+  for (let i = 0; i < 100; i++) {
+    fill.set(doc(db, `babies/b1/activities/n${i}`), activity(`n${i}`));
+    clear.delete(doc(db, `babies/b1/activities/n${i}`));
+  }
+  await assertSucceeds(fill.commit());
+  await assertSucceeds(clear.commit());
 });
